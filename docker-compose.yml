@@ -1,0 +1,108 @@
+services:
+  # ── NestJS API ──────────────────────────────────────────────────
+  api:
+    build: .
+    ports:
+      - "${PORT:-3333}:${PORT:-3333}"
+    environment:
+      PORT: ${PORT:-3333}
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL:-redis://redis-app:6379}
+      # Clerk
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY}
+      CLERK_WEBHOOK_SECRET: ${CLERK_WEBHOOK_SECRET}
+      # AI
+      CLAUDE_API_KEY: ${CLAUDE_API_KEY}
+      CLAUDE_MODEL: ${CLAUDE_MODEL}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      # Evolution
+      EVOLUTION_API_URL: ${EVOLUTION_API_URL:-http://evolution:8080}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
+      APP_URL: ${APP_URL}
+      # Pusher
+      PUSHER_APP_ID: ${PUSHER_APP_ID}
+      PUSHER_KEY: ${PUSHER_KEY}
+      PUSHER_SECRET: ${PUSHER_SECRET}
+      PUSHER_CLUSTER: ${PUSHER_CLUSTER}
+      # Asaas
+      ASAAS_API_KEY: ${ASAAS_API_KEY}
+      ASAAS_API_URL: ${ASAAS_API_URL}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN}
+      # Google Calendar
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI}
+      GOOGLE_CALENDAR_API_KEY: ${GOOGLE_CALENDAR_API_KEY}
+      # Misc
+      FRONTEND_URL: ${FRONTEND_URL}
+      REMINDER_CONFIRMATION_MINUTES: ${REMINDER_CONFIRMATION_MINUTES:-1440}
+      REMINDER_NOTIFICATION_MINUTES: ${REMINDER_NOTIFICATION_MINUTES:-60}
+    depends_on:
+      redis-app:
+        condition: service_healthy
+      evolution:
+        condition: service_started
+    restart: unless-stopped
+
+  # ── Redis para a API NestJS ─────────────────────────────────────
+  redis-app:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_app_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Redis para a Evolution API ──────────────────────────────────
+  redis-evolution:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_evolution_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Evolution API ────────────────────────────────────────────────
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.7
+    ports:
+      - "8080:8080"
+    environment:
+      AUTHENTICATION_TYPE: apikey
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY}
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: ${EVOLUTION_DATABASE_URL}
+      DATABASE_CONNECTION_CLIENT_NAME: evolution
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://redis-evolution:6379
+      CACHE_REDIS_PREFIX_KEY: evolution
+      CACHE_REDIS_SAVE_INSTANCES: "false"
+      CACHE_LOCAL_ENABLED: "false"
+      WEBHOOK_GLOBAL_ENABLED: "false"
+      DEL_INSTANCE: "false"
+      QRCODE_LIMIT: 30
+      LOG_LEVEL: ERROR
+      LOG_COLOR: "false"
+      LOG_BAILEYS: "error"
+    volumes:
+      - evolution_data:/evolution/instances
+    depends_on:
+      redis-evolution:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  redis_app_data:
+  redis_evolution_data:
+  evolution_data:

@@ -1,0 +1,25 @@
+{
+  "chat.tools.terminal.autoApprove": {
+    "npm install": true,
+    "npx tsc": true,
+    "redis-cli": true,
+    "docker exec": true,
+    "/^node -e \"console\\.log\\(process\\.version\\)\"$/": {
+      "approve": true,
+      "matchCommandLine": true
+    },
+    "brew": true,
+    "git remote": true,
+    "terraform": true,
+    "mkdir": true,
+    "/^cd /Users/DaviAlves/Documents/Desenvolvimento/agenda-ai/agendaia-api/infra/staging && terraform providers schema -json 2>/dev/null \\| python3 -c \"\nimport json, sys\ndata = json\\.load\\(sys\\.stdin\\)\nschemas = data\\.get\\('provider_schemas', \\{\\}\\)\nfor provider, info in schemas\\.items\\(\\):\n    resources = list\\(info\\.get\\('resource_schemas', \\{\\}\\)\\.keys\\(\\)\\)\n    datasources = list\\(info\\.get\\('data_source_schemas', \\{\\}\\)\\.keys\\(\\)\\)\n    print\\('Resources:', resources\\)\n    print\\('Data sources:', datasources\\)\n\"$/": {
+      "approve": true,
+      "matchCommandLine": true
+    },
+    "/^cd /Users/DaviAlves/Documents/Desenvolvimento/agenda-ai/agendaia-api/infra/staging && terraform providers schema -json 2>/dev/null \\| python3 -c \"\nimport json, sys\ndata = json\\.load\\(sys\\.stdin\\)\nschemas = data\\.get\\('provider_schemas', \\{\\}\\)\nfor provider, info in schemas\\.items\\(\\):\n    for rname, rschema in info\\.get\\('resource_schemas', \\{\\}\\)\\.items\\(\\):\n        attrs = \\{k: v\\.get\\('type',''\\) for k,v in rschema\\.get\\('block',\\{\\}\\)\\.get\\('attributes',\\{\\}\\)\\.items\\(\\)\\}\n        print\\(f'--- \\{rname\\} ---'\\)\n        for a,t in sorted\\(attrs\\.items\\(\\)\\):\n            req = rschema\\['block'\\]\\['attributes'\\]\\[a\\]\\.get\\('required', False\\)\n            comp = rschema\\['block'\\]\\['attributes'\\]\\[a\\]\\.get\\('computed', False\\)\n            opt = rschema\\['block'\\]\\['attributes'\\]\\[a\\]\\.get\\('optional', False\\)\n            flags = \\[\\]\n            if req: flags\\.append\\('REQ'\\)\n            if opt: flags\\.append\\('OPT'\\)\n            if comp: flags\\.append\\('COMP'\\)\n            print\\(f'  \\{a\\}: \\{t\\}  \\[\\{\\\\\" \\\\\"\\.join\\(flags\\)\\}\\]'\\)\n        print\\(\\)\n\"$/": {
+      "approve": true,
+      "matchCommandLine": true
+    },
+    "npx prisma": true
+  }
+}

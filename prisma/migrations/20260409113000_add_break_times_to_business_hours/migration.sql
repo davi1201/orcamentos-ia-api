@@ -1,0 +1,3 @@
+ALTER TABLE "business_hours"
+ADD COLUMN IF NOT EXISTS "breakStartTime" TEXT,
+ADD COLUMN IF NOT EXISTS "breakEndTime" TEXT;

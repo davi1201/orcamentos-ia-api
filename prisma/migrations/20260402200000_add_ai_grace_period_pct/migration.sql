@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "tenants" ADD COLUMN IF NOT EXISTS "aiGracePeriodPct" INTEGER NOT NULL DEFAULT 10;

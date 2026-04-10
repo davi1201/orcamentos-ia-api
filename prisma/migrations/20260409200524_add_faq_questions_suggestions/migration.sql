@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "faq_question_suggestions_businessTypeId_isActive_category_order" RENAME TO "faq_question_suggestions_businessTypeId_isActive_category_o_idx";
