@@ -80,6 +80,13 @@ model Tenant {
   commissionConfigs     CommissionConfig[]
   commissionRecords     CommissionRecord[]
   faqInfos              TenantFaqInfo[]
+  quoteFlowTemplates    QuoteFlowTemplate[]
+  quotePriceRules       QuotePriceRule[]
+  quoteDrafts           QuoteDraft[]
+  quoteConversationStates QuoteConversationState[]
+  quoteApprovals        QuoteApproval[]
+  quoteAttachments      QuoteAttachment[]
+  quotePdfDocuments     QuotePdfDocument[]
 
   @@map("tenants")
 }
@@ -241,6 +248,8 @@ model Service {
   subscriptionPlanItems SubscriptionPlanItem[]
   commissionOverrides   CommissionServiceOverride[]
   commissionRecords     CommissionRecord[]
+  quotePriceRules       QuotePriceRule[]
+  quoteItems            QuoteItem[]
 
   @@map("services")
 }
@@ -346,6 +355,10 @@ model Client {
   complaints     Complaint[]
   recommendations ClientRecommendation[]
   subscriptions   ClientSubscription[]
+  quoteDrafts     QuoteDraft[]
+  quoteConversationStates QuoteConversationState[]
+  quoteApprovals  QuoteApproval[]
+  quoteAttachments QuoteAttachment[]
 
   @@unique([tenantId, phone])
   @@map("clients")
@@ -487,6 +500,8 @@ model Conversation {
   messages      Message[]
   aiTurnEvents  AiTurnEvent[]
   aiStateSnapshots AiStateSnapshot[]
+  quoteDrafts   QuoteDraft[]
+  quoteConversationState QuoteConversationState?
 
   @@unique([tenantId, clientPhone])
   @@map("conversations")
@@ -641,13 +656,13 @@ model BusinessType {
   createdAt             DateTime         @default(now())
   categoryId            String
   // Business profile fields (AI prompt customization)
-  slug                  String?          // ex: 'health', 'beauty', 'barbershop'
-  establishmentLabel    String?          // ex: 'clínica', 'barbearia'
+  slug                  String?          // ex: 'hvac', 'generic'
+  establishmentLabel    String?          // ex: 'empresa'
   article               String?          // ex: 'a', 'o'
-  professionalLabel     String?          // ex: 'profissional', 'barbeiro'
-  serviceLabel          String?          // ex: 'procedimento', 'serviço'
-  appointmentLabel      String?          // ex: 'consulta', 'horário'
-  defaultTone           String?          // ex: 'educativo e empático'
+  professionalLabel     String?          // ex: 'tecnico', 'profissional'
+  serviceLabel          String?          // ex: 'servico', 'procedimento'
+  appointmentLabel      String?          // ex: 'visita tecnica', 'agendamento'
+  defaultTone           String?          // ex: 'consultivo e objetivo'
   activePipelineStages  String[]         @default([])  // ex: ['GATHERING','PRESENTING','BOOKING']
   contextInstructions   String?          @db.Text
   category              BusinessCategory @relation(fields: [categoryId], references: [id])
@@ -1044,4 +1059,295 @@ model FaqQuestionSuggestion {
   @@unique([businessTypeId, question])
   @@index([businessTypeId, isActive, category, order])
   @@map("faq_question_suggestions")
+}
+
+model QuoteFlowTemplate {
+  id          String          @id @default(uuid())
+  tenantId    String
+  name        String
+  version     Int             @default(1)
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  steps       QuoteFlowStep[]
+  drafts      QuoteDraft[]
+  conversationStates QuoteConversationState[]
+
+  @@index([tenantId, isActive])
+  @@map("quote_flow_templates")
+}
+
+model QuoteFlowStep {
+  id          String            @id @default(uuid())
+  templateId  String
+  key         String
+  title       String
+  question    String            @db.Text
+  answerType  QuoteAnswerType   @default(TEXT)
+  isRequired  Boolean           @default(true)
+  order       Int               @default(0)
+  config      Json?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  template    QuoteFlowTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  options     QuoteFlowStepOption[]
+
+  @@unique([templateId, key])
+  @@index([templateId, order])
+  @@map("quote_flow_steps")
+}
+
+model QuoteFlowStepOption {
+  id          String        @id @default(uuid())
+  stepId      String
+  label       String
+  value       String
+  order       Int           @default(0)
+  priceDelta  Decimal?      @db.Decimal(10, 2)
+  metadata    Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  step        QuoteFlowStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+
+  @@unique([stepId, value])
+  @@index([stepId, order])
+  @@map("quote_flow_step_options")
+}
+
+model QuotePriceRule {
+  id          String          @id @default(uuid())
+  tenantId    String
+  serviceId   String?
+  code        String
+  name        String
+  scope       QuoteRuleScope  @default(GLOBAL)
+  ruleType    QuoteRuleType
+  unitPrice   Decimal?        @db.Decimal(10, 2)
+  fixedAmount Decimal?        @db.Decimal(10, 2)
+  minValue    Decimal?        @db.Decimal(10, 2)
+  maxValue    Decimal?        @db.Decimal(10, 2)
+  multiplier  Decimal?        @db.Decimal(10, 4)
+  metadata    Json?
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  service     Service?        @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  items       QuoteItem[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+  @@index([serviceId])
+  @@map("quote_price_rules")
+}
+
+model QuoteDraft {
+  id                 String       @id @default(uuid())
+  tenantId           String
+  clientId           String
+  conversationId     String?
+  templateId         String?
+  status             QuoteStatus  @default(IN_PROGRESS)
+  currency           String       @default("BRL")
+  subtotal           Decimal      @default(0) @db.Decimal(10, 2)
+  displacementFee    Decimal      @default(0) @db.Decimal(10, 2)
+  discountTotal      Decimal      @default(0) @db.Decimal(10, 2)
+  totalAmount        Decimal      @default(0) @db.Decimal(10, 2)
+  summary            String?      @db.Text
+  assumptions        Json?
+  requiresHumanReview Boolean     @default(false)
+  expiresAt          DateTime?
+  approvedAt         DateTime?
+  rejectedAt         DateTime?
+  convertedAppointmentId String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  tenant             Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client             Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  conversation       Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  template           QuoteFlowTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  items              QuoteItem[]
+  approvals          QuoteApproval[]
+  attachments        QuoteAttachment[]
+  pdfDocuments       QuotePdfDocument[]
+  conversationStates QuoteConversationState[]
+
+  @@index([tenantId, status])
+  @@index([clientId, status])
+  @@index([conversationId])
+  @@map("quote_drafts")
+}
+
+model QuoteItem {
+  id          String          @id @default(uuid())
+  quoteDraftId String
+  serviceId   String?
+  priceRuleId String?
+  description String
+  quantity    Int             @default(1)
+  unitPrice   Decimal         @db.Decimal(10, 2)
+  lineTotal   Decimal         @db.Decimal(10, 2)
+  metadata    Json?
+  createdAt   DateTime        @default(now())
+  quoteDraft  QuoteDraft      @relation(fields: [quoteDraftId], references: [id], onDelete: Cascade)
+  service     Service?        @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  priceRule   QuotePriceRule? @relation(fields: [priceRuleId], references: [id], onDelete: SetNull)
+
+  @@index([quoteDraftId])
+  @@index([serviceId])
+  @@index([priceRuleId])
+  @@map("quote_items")
+}
+
+model QuoteApproval {
+  id          String             @id @default(uuid())
+  quoteDraftId String
+  tenantId    String
+  clientId    String
+  channel     QuoteApprovalChannel @default(WHATSAPP)
+  status      QuoteApprovalStatus @default(PENDING)
+  approvedBy  String?
+  clientMessage String?          @db.Text
+  metadata    Json?
+  approvedAt  DateTime?
+  rejectedAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  quoteDraft  QuoteDraft         @relation(fields: [quoteDraftId], references: [id], onDelete: Cascade)
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client      Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([quoteDraftId, status])
+  @@index([tenantId, createdAt])
+  @@map("quote_approvals")
+}
+
+model QuoteAttachment {
+  id          String      @id @default(uuid())
+  quoteDraftId String
+  tenantId    String
+  clientId    String?
+  fileName    String
+  mimeType    String
+  fileUrl     String
+  storageProvider String?
+  sizeBytes   Int?
+  uploadedAt  DateTime    @default(now())
+  createdAt   DateTime    @default(now())
+  quoteDraft  QuoteDraft  @relation(fields: [quoteDraftId], references: [id], onDelete: Cascade)
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client      Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@index([quoteDraftId])
+  @@index([tenantId, uploadedAt])
+  @@map("quote_attachments")
+}
+
+model QuotePdfDocument {
+  id          String      @id @default(uuid())
+  quoteDraftId String
+  tenantId    String
+  fileName    String
+  fileUrl     String
+  checksum    String?
+  version     Int         @default(1)
+  generatedAt DateTime    @default(now())
+  sentAt      DateTime?
+  createdAt   DateTime    @default(now())
+  quoteDraft  QuoteDraft  @relation(fields: [quoteDraftId], references: [id], onDelete: Cascade)
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([quoteDraftId, version])
+  @@index([tenantId, generatedAt])
+  @@map("quote_pdf_documents")
+}
+
+model QuoteConversationState {
+  id            String                 @id @default(uuid())
+  tenantId      String
+  clientId      String
+  conversationId String                @unique
+  templateId    String?
+  quoteDraftId  String?
+  currentStepKey String?
+  currentStepOrder Int                 @default(0)
+  collectedAnswers Json                @default("{}")
+  lastIntent    QuoteIntentType        @default(BUDGET)
+  status        QuoteConversationStatus @default(IN_PROGRESS)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  tenant        Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client        Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  conversation  Conversation           @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  template      QuoteFlowTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  quoteDraft    QuoteDraft?            @relation(fields: [quoteDraftId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status])
+  @@index([clientId, updatedAt])
+  @@map("quote_conversation_states")
+}
+
+enum QuoteAnswerType {
+  TEXT
+  NUMBER
+  CHOICE
+  MULTI_CHOICE
+  BOOLEAN
+  LOCATION
+  MEDIA
+}
+
+enum QuoteRuleScope {
+  GLOBAL
+  SERVICE
+  REGION
+}
+
+enum QuoteRuleType {
+  UNIT_PRICE
+  FIXED_FEE
+  MULTIPLIER
+  PERCENT_SURCHARGE
+  PERCENT_DISCOUNT
+}
+
+enum QuoteStatus {
+  IN_PROGRESS
+  NEEDS_REVIEW
+  READY_TO_SEND
+  SENT
+  APPROVED
+  REJECTED
+  EXPIRED
+  CONVERTED_TO_APPOINTMENT
+}
+
+enum QuoteApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum QuoteApprovalChannel {
+  WHATSAPP
+  DASHBOARD
+  API
+}
+
+enum QuoteIntentType {
+  BUDGET
+  SCHEDULING
+  QUESTION
+  OUT_OF_SCOPE
+  COMPLAINT
+  PERSONAL
+}
+
+enum QuoteConversationStatus {
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  WAITING_HUMAN
+  COMPLETED
+  CANCELLED
 }

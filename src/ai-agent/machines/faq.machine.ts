@@ -8,7 +8,7 @@ import {
   MachineResponse,
 } from './machine.interface';
 import { LlmProvider, LlmMessage } from '../llm/index';
-import { ClaudeProvider } from '../llm/claude.provider';
+import { LlmGatewayService } from '../llm/llm-gateway.service';
 import { AiToolExecutorService } from '../ai-tool-executor.service';
 import { AiPromptBuilderService } from '../ai-prompt-builder.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -25,12 +25,12 @@ export class FaqMachineService implements IAgentMachine {
   private llm: LlmProvider;
 
   constructor(
-    private claudeProvider: ClaudeProvider,
+    private llmGateway: LlmGatewayService,
     private toolExecutor: AiToolExecutorService,
     private prisma: PrismaService,
     private promptBuilder: AiPromptBuilderService,
   ) {
-    this.llm = claudeProvider;
+    this.llm = llmGateway;
   }
 
   async process(context: MachineContext): Promise<MachineResponse> {
@@ -121,6 +121,11 @@ export class FaqMachineService implements IAgentMachine {
         messages: aiMessages,
         tools: availableTools,
         temperature: 0.2,
+        metadata: {
+          tenantId,
+          clientPhone,
+          intent: this.intent,
+        },
       });
 
       if (response.usage) {
@@ -229,6 +234,11 @@ export class FaqMachineService implements IAgentMachine {
         ],
         tools: [],
         temperature: 0,
+        metadata: {
+          tenantId,
+          clientPhone,
+          intent: this.intent,
+        },
       });
       if (finalTry.usage) {
         usageAcc.promptTokens += finalTry.usage.promptTokens ?? 0;

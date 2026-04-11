@@ -31,6 +31,8 @@ export interface LlmResponse {
   finishReason: 'stop' | 'tool_calls' | 'length' | 'other';
   content: string | null;
   toolCalls: LlmToolCall[] | null;
+  provider?: string;
+  model?: string;
   usage?: {
     promptTokens?: number;
     completionTokens?: number;
@@ -40,11 +42,22 @@ export interface LlmResponse {
   };
 }
 
+export interface LlmCallMetadata {
+  tenantId?: string;
+  clientPhone?: string;
+  conversationId?: string;
+  intent?: string;
+  resourceId?: string;
+  threadId?: string;
+}
+
 export interface LlmCallOptions {
   messages: LlmMessage[];
   tools: LlmTool[];
   temperature?: number;
   maxTokens?: number;
+  allowFallback?: boolean;
+  metadata?: LlmCallMetadata;
 }
 
 export interface LlmProvider {

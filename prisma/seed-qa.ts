@@ -3,71 +3,91 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import 'dotenv/config';
 
-// ── UUIDs fixos para idempotência ──────────────────────────────────────────
 const IDS = {
   // Tenants
-  barbershop: 'qa-00000000-0000-0000-0000-000000000001',
-  health: 'qa-00000000-0000-0000-0000-000000000002',
-  beauty: 'qa-00000000-0000-0000-0000-000000000003',
-  legal: 'qa-00000000-0000-0000-0000-000000000004',
-  fitness: 'qa-00000000-0000-0000-0000-000000000005',
+  install: 'qa-00000000-0000-0000-0000-000000000001',
+  maintenance: 'qa-00000000-0000-0000-0000-000000000002',
+  hygiene: 'qa-00000000-0000-0000-0000-000000000003',
+  contract: 'qa-00000000-0000-0000-0000-000000000004',
+  infrastructure: 'qa-00000000-0000-0000-0000-000000000005',
 
   // Professionals
-  barber1: 'qa-prof-0000-0000-0000-000000000001',
-  barber2: 'qa-prof-0000-0000-0000-000000000002',
-  doctor1: 'qa-prof-0000-0000-0000-000000000003',
-  beautyProf1: 'qa-prof-0000-0000-0000-000000000004',
-  beautyProf2: 'qa-prof-0000-0000-0000-000000000005',
-  lawyer1: 'qa-prof-0000-0000-0000-000000000006',
-  personal1: 'qa-prof-0000-0000-0000-000000000007',
-  personal2: 'qa-prof-0000-0000-0000-000000000008',
+  installTech1: 'qa-prof-0000-0000-0000-000000000001',
+  installTech2: 'qa-prof-0000-0000-0000-000000000002',
+  maintenanceTech: 'qa-prof-0000-0000-0000-000000000003',
+  hygieneTech1: 'qa-prof-0000-0000-0000-000000000004',
+  hygieneTech2: 'qa-prof-0000-0000-0000-000000000005',
+  contractTech: 'qa-prof-0000-0000-0000-000000000006',
+  infraEngineer: 'qa-prof-0000-0000-0000-000000000007',
+  infraTech: 'qa-prof-0000-0000-0000-000000000008',
 
   // Services
-  svcCorte: 'qa-svc-0000-0000-0000-000000000001',
-  svcBarba: 'qa-svc-0000-0000-0000-000000000002',
-  svcCorteBarba: 'qa-svc-0000-0000-0000-000000000003',
-  svcAvaliacao: 'qa-svc-0000-0000-0000-000000000004',
-  svcConsulta: 'qa-svc-0000-0000-0000-000000000005',
-  svcRetorno: 'qa-svc-0000-0000-0000-000000000006',
-  svcCorteF: 'qa-svc-0000-0000-0000-000000000007',
-  svcEscova: 'qa-svc-0000-0000-0000-000000000008',
-  svcManicure: 'qa-svc-0000-0000-0000-000000000009',
-  svcHidratacao: 'qa-svc-0000-0000-0000-000000000010',
-  svcConsultaJur: 'qa-svc-0000-0000-0000-000000000011',
-  svcContrato: 'qa-svc-0000-0000-0000-000000000012',
-  svcAvalFisica: 'qa-svc-0000-0000-0000-000000000013',
-  svcPersonal: 'qa-svc-0000-0000-0000-000000000014',
-  svcFuncional: 'qa-svc-0000-0000-0000-000000000015',
+  svcInstallSplit: 'qa-svc-0000-0000-0000-000000000001',
+  svcInstallMulti: 'qa-svc-0000-0000-0000-000000000002',
+  svcDiagnosis: 'qa-svc-0000-0000-0000-000000000003',
+  svcPreventive: 'qa-svc-0000-0000-0000-000000000004',
+  svcCorrective: 'qa-svc-0000-0000-0000-000000000005',
+  svcHygieneComplete: 'qa-svc-0000-0000-0000-000000000006',
+  svcPmocInspection: 'qa-svc-0000-0000-0000-000000000007',
+  svcMonthlyContract: 'qa-svc-0000-0000-0000-000000000008',
+  svcEmergencyVisit: 'qa-svc-0000-0000-0000-000000000009',
+  svcInfraSurvey: 'qa-svc-0000-0000-0000-000000000010',
+  svcInfraExecution: 'qa-svc-0000-0000-0000-000000000011',
+  svcVrfInstall: 'qa-svc-0000-0000-0000-000000000012',
 
   // AiConfigs
-  aiConfigBarber: 'qa-aic-0000-0000-0000-000000000001',
-  aiConfigHealth: 'qa-aic-0000-0000-0000-000000000002',
-  aiConfigBeauty: 'qa-aic-0000-0000-0000-000000000003',
-  aiConfigLegal: 'qa-aic-0000-0000-0000-000000000004',
-  aiConfigFitness: 'qa-aic-0000-0000-0000-000000000005',
+  aiConfigInstall: 'qa-aic-0000-0000-0000-000000000001',
+  aiConfigMaintenance: 'qa-aic-0000-0000-0000-000000000002',
+  aiConfigHygiene: 'qa-aic-0000-0000-0000-000000000003',
+  aiConfigContract: 'qa-aic-0000-0000-0000-000000000004',
+  aiConfigInfrastructure: 'qa-aic-0000-0000-0000-000000000005',
 
   // ServiceCategories
-  catCabelo: 'qa-cat-0000-0000-0000-000000000001',
-  catUnhas: 'qa-cat-0000-0000-0000-000000000002',
+  catHygiene: 'qa-cat-0000-0000-0000-000000000001',
+  catPmoc: 'qa-cat-0000-0000-0000-000000000002',
 
   // ServicePackage
-  pkgFitness: 'qa-pkg-0000-0000-0000-000000000001',
+  pkgContract: 'qa-pkg-0000-0000-0000-000000000001',
 
   // AiQuestions
-  questionJur1: 'qa-q-00000000-0000-0000-000000000001',
-  questionJur2: 'qa-q-00000000-0000-0000-000000000002',
+  questionInfra1: 'qa-q-00000000-0000-0000-000000000001',
+  questionInfra2: 'qa-q-00000000-0000-0000-000000000002',
 } as const;
 
-// ── Horários padrão (Seg-Sáb 08:00-18:00) ─────────────────────────────────
-function buildBusinessHours(tenantId: string, professionalId?: string) {
-  return [1, 2, 3, 4, 5, 6].map((day) => ({
+function buildBusinessHours(
+  tenantId: string,
+  options?: {
+    openTime?: string;
+    closeTime?: string;
+    days?: number[];
+    professionalId?: string;
+  },
+) {
+  const openTime = options?.openTime ?? '08:00';
+  const closeTime = options?.closeTime ?? '18:00';
+  const days = options?.days ?? [1, 2, 3, 4, 5, 6];
+  return days.map((dayOfWeek) => ({
     tenantId,
-    professionalId: professionalId ?? null,
-    dayOfWeek: day,
-    openTime: '08:00',
-    closeTime: '18:00',
+    professionalId: options?.professionalId ?? null,
+    dayOfWeek,
+    openTime,
+    closeTime,
     isOpen: true,
   }));
+}
+
+async function ensureBusinessHours(
+  prisma: PrismaClient,
+  tenantId: string,
+  data: ReturnType<typeof buildBusinessHours>,
+) {
+  const existing = await prisma.businessHour.findFirst({
+    where: { tenantId },
+  });
+
+  if (!existing) {
+    await prisma.businessHour.createMany({ data });
+  }
 }
 
 async function main() {
@@ -75,70 +95,73 @@ async function main() {
   const adapter = new PrismaPg(pool as any);
   const prisma = new PrismaClient({ adapter });
 
-  console.log('🧪 Seeding QA test tenants (5 tipos de negócio)...');
+  console.log('🧪 Seeding QA tenants para climatizacao...');
 
   try {
-    // ── Buscar BusinessTypes (criados pelo seed principal) ──────────────
-    const btBarbearia = await prisma.businessType.findUnique({
-      where: { name: 'Barbearia' },
+    const btInstall = await prisma.businessType.findUnique({
+      where: { name: 'Instalacao de Ar-Condicionado' },
     });
-    const btClinica = await prisma.businessType.findUnique({
-      where: { name: 'Clínica Médica' },
+    const btMaintenance = await prisma.businessType.findUnique({
+      where: { name: 'Manutencao de Ar-Condicionado' },
     });
-    const btSalao = await prisma.businessType.findUnique({
-      where: { name: 'Salão de Beleza' },
+    const btHygiene = await prisma.businessType.findUnique({
+      where: { name: 'Limpeza e Higienizacao de Ar-Condicionado' },
     });
-    const btAdvocacia = await prisma.businessType.findUnique({
-      where: { name: 'Advocacia' },
+    const btContract = await prisma.businessType.findUnique({
+      where: { name: 'Contrato Recorrente de Manutencao' },
     });
-    const btPersonal = await prisma.businessType.findUnique({
-      where: { name: 'Personal Trainer' },
+    const btInfrastructure = await prisma.businessType.findUnique({
+      where: { name: 'Infraestrutura para Climatizacao' },
     });
 
-    if (!btBarbearia || !btClinica || !btSalao || !btAdvocacia || !btPersonal) {
+    if (
+      !btInstall ||
+      !btMaintenance ||
+      !btHygiene ||
+      !btContract ||
+      !btInfrastructure
+    ) {
       console.error(
-        '❌ BusinessTypes não encontrados. Rode o seed principal primeiro: npx prisma db seed',
+        '❌ BusinessTypes de climatizacao nao encontrados. Rode primeiro: npx prisma db seed',
       );
       console.error({
-        barbearia: !!btBarbearia,
-        clinica: !!btClinica,
-        salao: !!btSalao,
-        advocacia: !!btAdvocacia,
-        personal: !!btPersonal,
+        install: !!btInstall,
+        maintenance: !!btMaintenance,
+        hygiene: !!btHygiene,
+        contract: !!btContract,
+        infrastructure: !!btInfrastructure,
       });
       process.exit(1);
     }
 
-    // ════════════════════════════════════════════════════════════════════
-    // 1. BARBEARIA — Tom descontraído, 2 barbeiros, 3 serviços
-    // ════════════════════════════════════════════════════════════════════
-    console.log('  🪒 Criando tenant Barbearia...');
+    // 1) INSTALACAO
+    console.log('  ❄️ Criando tenant de instalacao...');
 
     await prisma.tenant.upsert({
-      where: { id: IDS.barbershop },
-      update: { businessTypeId: btBarbearia.id },
+      where: { id: IDS.install },
+      update: { businessTypeId: btInstall.id },
       create: {
-        id: IDS.barbershop,
-        name: 'Barbearia do Zé QA',
-        slug: 'qa-barbearia-ze',
-        aiName: 'Zé',
-        businessTypeId: btBarbearia.id,
+        id: IDS.install,
+        name: 'FrioCerto Instalacoes QA',
+        slug: 'qa-friocerto-instalacoes',
+        aiName: 'Nina',
+        businessTypeId: btInstall.id,
         onboardingCompleted: true,
         whatsappPhoneNumber: '5511900000001',
-        address: 'Rua dos Barbeiros, 100',
-        city: 'São Paulo',
+        address: 'Rua do Compressor, 100',
+        city: 'Sao Paulo',
         state: 'SP',
         newClientPolicy: 'OPEN',
       },
     });
 
     await prisma.aiConfig.upsert({
-      where: { tenantId: IDS.barbershop },
+      where: { tenantId: IDS.install },
       update: {},
       create: {
-        id: IDS.aiConfigBarber,
-        tenantId: IDS.barbershop,
-        tone: 'descontraído e direto',
+        id: IDS.aiConfigInstall,
+        tenantId: IDS.install,
+        tone: 'consultivo e objetivo',
         collectName: true,
         collectCpf: false,
         collectEmail: false,
@@ -149,119 +172,117 @@ async function main() {
       },
     });
 
-    // Professionals
     await prisma.professional.upsert({
-      where: { id: IDS.barber1 },
+      where: { id: IDS.installTech1 },
       update: {},
       create: {
-        id: IDS.barber1,
-        tenantId: IDS.barbershop,
-        name: 'Carlos',
+        id: IDS.installTech1,
+        tenantId: IDS.install,
+        name: 'Rafael Souza',
         phone: '5511900010001',
         sex: 'M',
-        description: 'Especialista em degradê e barba',
+        description: 'Tecnico instalador de split e multi-split',
         isActive: true,
       },
     });
 
     await prisma.professional.upsert({
-      where: { id: IDS.barber2 },
+      where: { id: IDS.installTech2 },
       update: {},
       create: {
-        id: IDS.barber2,
-        tenantId: IDS.barbershop,
-        name: 'Rafael',
+        id: IDS.installTech2,
+        tenantId: IDS.install,
+        name: 'Camila Rocha',
         phone: '5511900010002',
-        sex: 'M',
-        description: 'Cortes modernos e coloração',
+        sex: 'F',
+        description: 'Tecnica especialista em instalacao residencial',
         isActive: true,
       },
     });
 
-    // Services
-    const barberServices = [
-      { id: IDS.svcCorte, name: 'Corte de Cabelo', durationMin: 30, price: 45 },
-      { id: IDS.svcBarba, name: 'Barba', durationMin: 20, price: 30 },
+    const installServices = [
       {
-        id: IDS.svcCorteBarba,
-        name: 'Corte + Barba',
-        durationMin: 50,
-        price: 65,
+        id: IDS.svcInstallSplit,
+        name: 'Instalacao Split ate 18.000 BTUs',
+        durationMin: 180,
+        price: 850,
+      },
+      {
+        id: IDS.svcInstallMulti,
+        name: 'Instalacao Multi-Split',
+        durationMin: 300,
+        price: 1650,
       },
     ];
 
-    for (const svc of barberServices) {
+    for (const service of installServices) {
       await prisma.service.upsert({
-        where: { id: svc.id },
+        where: { id: service.id },
         update: {},
         create: {
-          id: svc.id,
-          tenantId: IDS.barbershop,
-          name: svc.name,
-          durationMin: svc.durationMin,
-          price: svc.price,
+          id: service.id,
+          tenantId: IDS.install,
+          name: service.name,
+          durationMin: service.durationMin,
+          price: service.price,
           isActive: true,
           isEntryLevel: true,
         },
       });
 
-      // Link both barbers to all services
-      for (const profId of [IDS.barber1, IDS.barber2]) {
+      for (const professionalId of [IDS.installTech1, IDS.installTech2]) {
         await prisma.professionalService.upsert({
           where: {
             professionalId_serviceId: {
-              professionalId: profId,
-              serviceId: svc.id,
+              professionalId,
+              serviceId: service.id,
             },
           },
           update: {},
-          create: { professionalId: profId, serviceId: svc.id },
+          create: { professionalId, serviceId: service.id },
         });
       }
     }
 
-    // Business Hours (tenant-level)
-    const existingBhBarber = await prisma.businessHour.findFirst({
-      where: { tenantId: IDS.barbershop },
-    });
-    if (!existingBhBarber) {
-      await prisma.businessHour.createMany({
-        data: buildBusinessHours(IDS.barbershop),
-      });
-    }
+    await ensureBusinessHours(
+      prisma,
+      IDS.install,
+      buildBusinessHours(IDS.install, {
+        openTime: '08:00',
+        closeTime: '18:00',
+      }),
+    );
 
-    // ════════════════════════════════════════════════════════════════════
-    // 2. CLÍNICA MÉDICA — Avaliação obrigatória, coleta CPF, 1 médico
-    // ════════════════════════════════════════════════════════════════════
-    console.log('  🏥 Criando tenant Clínica...');
+    // 2) MANUTENCAO
+    console.log('  🔧 Criando tenant de manutencao...');
 
     await prisma.tenant.upsert({
-      where: { id: IDS.health },
-      update: { businessTypeId: btClinica.id },
+      where: { id: IDS.maintenance },
+      update: { businessTypeId: btMaintenance.id },
       create: {
-        id: IDS.health,
-        name: 'Clínica Saúde Total QA',
-        slug: 'qa-clinica-saude',
-        aiName: 'Ana',
-        businessTypeId: btClinica.id,
+        id: IDS.maintenance,
+        name: 'Zero Grau Manutencao QA',
+        slug: 'qa-zero-grau-manutencao',
+        aiName: 'Lia',
+        businessTypeId: btMaintenance.id,
         onboardingCompleted: true,
         whatsappPhoneNumber: '5511900000002',
-        address: 'Av. da Saúde, 500',
-        city: 'São Paulo',
+        address: 'Av. Tecnica, 500',
+        city: 'Sao Paulo',
         state: 'SP',
         newClientPolicy: 'EVALUATION_REQUIRED',
       },
     });
 
     await prisma.aiConfig.upsert({
-      where: { tenantId: IDS.health },
+      where: { tenantId: IDS.maintenance },
       update: {},
       create: {
-        id: IDS.aiConfigHealth,
-        tenantId: IDS.health,
-        tone: 'educativo e empático',
+        id: IDS.aiConfigMaintenance,
+        tenantId: IDS.maintenance,
+        tone: 'tecnico e empatico',
         collectName: true,
-        collectCpf: true,
+        collectCpf: false,
         collectEmail: false,
         salesStrategy: 'CONSULTATIVE',
         allowPackages: false,
@@ -271,429 +292,269 @@ async function main() {
     });
 
     await prisma.professional.upsert({
-      where: { id: IDS.doctor1 },
+      where: { id: IDS.maintenanceTech },
       update: {},
       create: {
-        id: IDS.doctor1,
-        tenantId: IDS.health,
-        name: 'Dr. Marcos Silva',
+        id: IDS.maintenanceTech,
+        tenantId: IDS.maintenance,
+        name: 'Bruno Lima',
         phone: '5511900020001',
         sex: 'M',
-        description: 'Clínico geral com 15 anos de experiência',
+        description: 'Tecnico em manutencao preventiva e corretiva',
         isActive: true,
       },
     });
 
-    const healthServices = [
+    const maintenanceServices = [
       {
-        id: IDS.svcAvaliacao,
-        name: 'Avaliação Inicial',
-        durationMin: 45,
-        price: 150,
+        id: IDS.svcDiagnosis,
+        name: 'Avaliacao Tecnica Inicial',
+        durationMin: 60,
+        price: 180,
         isEntryLevel: true,
       },
       {
-        id: IDS.svcConsulta,
-        name: 'Consulta de Acompanhamento',
-        durationMin: 30,
-        price: 200,
+        id: IDS.svcPreventive,
+        name: 'Manutencao Preventiva',
+        durationMin: 90,
+        price: 260,
         isEntryLevel: false,
       },
       {
-        id: IDS.svcRetorno,
-        name: 'Retorno',
-        durationMin: 20,
-        price: 0,
+        id: IDS.svcCorrective,
+        name: 'Manutencao Corretiva',
+        durationMin: 120,
+        price: 380,
         isEntryLevel: false,
       },
     ];
 
-    for (const svc of healthServices) {
+    for (const service of maintenanceServices) {
       await prisma.service.upsert({
-        where: { id: svc.id },
+        where: { id: service.id },
         update: {},
         create: {
-          id: svc.id,
-          tenantId: IDS.health,
-          name: svc.name,
-          durationMin: svc.durationMin,
-          price: svc.price,
+          id: service.id,
+          tenantId: IDS.maintenance,
+          name: service.name,
+          durationMin: service.durationMin,
+          price: service.price,
           isActive: true,
-          isEntryLevel: svc.isEntryLevel,
+          isEntryLevel: service.isEntryLevel,
         },
       });
 
       await prisma.professionalService.upsert({
         where: {
           professionalId_serviceId: {
-            professionalId: IDS.doctor1,
-            serviceId: svc.id,
+            professionalId: IDS.maintenanceTech,
+            serviceId: service.id,
           },
         },
         update: {},
-        create: { professionalId: IDS.doctor1, serviceId: svc.id },
+        create: {
+          professionalId: IDS.maintenanceTech,
+          serviceId: service.id,
+        },
       });
     }
 
-    const existingBhHealth = await prisma.businessHour.findFirst({
-      where: { tenantId: IDS.health },
-    });
-    if (!existingBhHealth) {
-      await prisma.businessHour.createMany({
-        data: buildBusinessHours(IDS.health),
-      });
-    }
+    await ensureBusinessHours(
+      prisma,
+      IDS.maintenance,
+      buildBusinessHours(IDS.maintenance, {
+        openTime: '08:00',
+        closeTime: '18:00',
+      }),
+    );
 
-    // ════════════════════════════════════════════════════════════════════
-    // 3. SALÃO DE BELEZA — 2 categorias, 2 profissionais (F), 4 serviços
-    // ════════════════════════════════════════════════════════════════════
-    console.log('  💇 Criando tenant Salão...');
+    // 3) HIGIENIZACAO / PMOC
+    console.log('  🧼 Criando tenant de higienizacao...');
 
     await prisma.tenant.upsert({
-      where: { id: IDS.beauty },
-      update: { businessTypeId: btSalao.id },
+      where: { id: IDS.hygiene },
+      update: { businessTypeId: btHygiene.id },
       create: {
-        id: IDS.beauty,
-        name: 'Studio Bella QA',
-        slug: 'qa-studio-bella',
-        aiName: 'Bella',
-        businessTypeId: btSalao.id,
+        id: IDS.hygiene,
+        name: 'Ar Limpo Higienizacao QA',
+        slug: 'qa-ar-limpo-higienizacao',
+        aiName: 'Bia',
+        businessTypeId: btHygiene.id,
         onboardingCompleted: true,
         whatsappPhoneNumber: '5511900000003',
-        address: 'Rua da Beleza, 200',
-        city: 'São Paulo',
+        address: 'Rua da Ventilacao, 200',
+        city: 'Sao Paulo',
         state: 'SP',
         newClientPolicy: 'OPEN',
       },
     });
 
     await prisma.aiConfig.upsert({
-      where: { tenantId: IDS.beauty },
+      where: { tenantId: IDS.hygiene },
       update: {},
       create: {
-        id: IDS.aiConfigBeauty,
-        tenantId: IDS.beauty,
-        tone: 'descontraído e simpático',
+        id: IDS.aiConfigHygiene,
+        tenantId: IDS.hygiene,
+        tone: 'amigavel e tecnico',
         collectName: true,
         collectCpf: false,
         collectEmail: false,
         salesStrategy: 'CONSULTATIVE',
-        allowPackages: true,
+        allowPackages: false,
         requireEntryLevel: false,
         askIfFirstTime: false,
       },
     });
 
-    // Service Categories
     await prisma.serviceCategory.upsert({
-      where: { tenantId_name: { tenantId: IDS.beauty, name: 'Cabelo' } },
+      where: { tenantId_name: { tenantId: IDS.hygiene, name: 'Higienizacao' } },
       update: {},
       create: {
-        id: IDS.catCabelo,
-        tenantId: IDS.beauty,
-        name: 'Cabelo',
+        id: IDS.catHygiene,
+        tenantId: IDS.hygiene,
+        name: 'Higienizacao',
         order: 1,
       },
     });
 
     await prisma.serviceCategory.upsert({
-      where: { tenantId_name: { tenantId: IDS.beauty, name: 'Unhas' } },
+      where: { tenantId_name: { tenantId: IDS.hygiene, name: 'PMOC' } },
       update: {},
       create: {
-        id: IDS.catUnhas,
-        tenantId: IDS.beauty,
-        name: 'Unhas',
+        id: IDS.catPmoc,
+        tenantId: IDS.hygiene,
+        name: 'PMOC',
         order: 2,
       },
     });
 
-    // Professionals
     await prisma.professional.upsert({
-      where: { id: IDS.beautyProf1 },
+      where: { id: IDS.hygieneTech1 },
       update: {},
       create: {
-        id: IDS.beautyProf1,
-        tenantId: IDS.beauty,
-        name: 'Juliana',
+        id: IDS.hygieneTech1,
+        tenantId: IDS.hygiene,
+        name: 'Patricia Melo',
         phone: '5511900030001',
         sex: 'F',
-        description: 'Cabeleireira e colorista',
+        description: 'Tecnica em higienizacao de sistemas split',
         isActive: true,
       },
     });
 
     await prisma.professional.upsert({
-      where: { id: IDS.beautyProf2 },
+      where: { id: IDS.hygieneTech2 },
       update: {},
       create: {
-        id: IDS.beautyProf2,
-        tenantId: IDS.beauty,
-        name: 'Patrícia',
+        id: IDS.hygieneTech2,
+        tenantId: IDS.hygiene,
+        name: 'Diego Prado',
         phone: '5511900030002',
-        sex: 'F',
-        description: 'Manicure e pedicure',
+        sex: 'M',
+        description: 'Tecnico PMOC e relatorios tecnicos',
         isActive: true,
       },
     });
 
-    const beautyServices = [
+    const hygieneServices = [
       {
-        id: IDS.svcCorteF,
-        name: 'Corte Feminino',
-        durationMin: 45,
-        price: 80,
-        catId: IDS.catCabelo,
+        id: IDS.svcHygieneComplete,
+        name: 'Higienizacao Completa de Split',
+        durationMin: 90,
+        price: 220,
+        categoryId: IDS.catHygiene,
       },
       {
-        id: IDS.svcEscova,
-        name: 'Escova Progressiva',
+        id: IDS.svcPmocInspection,
+        name: 'Inspecao PMOC e Relatorio',
         durationMin: 120,
-        price: 250,
-        catId: IDS.catCabelo,
-      },
-      {
-        id: IDS.svcManicure,
-        name: 'Manicure',
-        durationMin: 40,
-        price: 40,
-        catId: IDS.catUnhas,
-      },
-      {
-        id: IDS.svcHidratacao,
-        name: 'Hidratação Capilar',
-        durationMin: 60,
-        price: 120,
-        catId: IDS.catCabelo,
+        price: 350,
+        categoryId: IDS.catPmoc,
       },
     ];
 
-    for (const svc of beautyServices) {
+    for (const service of hygieneServices) {
       await prisma.service.upsert({
-        where: { id: svc.id },
+        where: { id: service.id },
         update: {
           categories: {
             deleteMany: {},
-            create: [{ categoryId: svc.catId }],
+            create: [{ categoryId: service.categoryId }],
           },
         },
         create: {
-          id: svc.id,
-          tenantId: IDS.beauty,
-          name: svc.name,
-          durationMin: svc.durationMin,
-          price: svc.price,
+          id: service.id,
+          tenantId: IDS.hygiene,
+          name: service.name,
+          durationMin: service.durationMin,
+          price: service.price,
           isActive: true,
           isEntryLevel: true,
           categories: {
-            create: [{ categoryId: svc.catId }],
+            create: [{ categoryId: service.categoryId }],
           },
         },
       });
     }
 
-    // Juliana → Cabelo services | Patrícia → Unhas + Hidratação
-    const beautyLinks = [
-      { profId: IDS.beautyProf1, svcId: IDS.svcCorteF },
-      { profId: IDS.beautyProf1, svcId: IDS.svcEscova },
-      { profId: IDS.beautyProf1, svcId: IDS.svcHidratacao },
-      { profId: IDS.beautyProf2, svcId: IDS.svcManicure },
-      { profId: IDS.beautyProf2, svcId: IDS.svcHidratacao },
-    ];
-
-    for (const link of beautyLinks) {
+    for (const link of [
+      { professionalId: IDS.hygieneTech1, serviceId: IDS.svcHygieneComplete },
+      { professionalId: IDS.hygieneTech1, serviceId: IDS.svcPmocInspection },
+      { professionalId: IDS.hygieneTech2, serviceId: IDS.svcHygieneComplete },
+      { professionalId: IDS.hygieneTech2, serviceId: IDS.svcPmocInspection },
+    ]) {
       await prisma.professionalService.upsert({
         where: {
           professionalId_serviceId: {
-            professionalId: link.profId,
-            serviceId: link.svcId,
+            professionalId: link.professionalId,
+            serviceId: link.serviceId,
           },
         },
-        update: {},
-        create: { professionalId: link.profId, serviceId: link.svcId },
-      });
-    }
-
-    const existingBhBeauty = await prisma.businessHour.findFirst({
-      where: { tenantId: IDS.beauty },
-    });
-    if (!existingBhBeauty) {
-      await prisma.businessHour.createMany({
-        data: buildBusinessHours(IDS.beauty),
-      });
-    }
-
-    // ════════════════════════════════════════════════════════════════════
-    // 4. ADVOCACIA — Tom formal, perguntas de qualificação, 1 advogado
-    // ════════════════════════════════════════════════════════════════════
-    console.log('  ⚖️  Criando tenant Advocacia...');
-
-    await prisma.tenant.upsert({
-      where: { id: IDS.legal },
-      update: { businessTypeId: btAdvocacia.id },
-      create: {
-        id: IDS.legal,
-        name: 'Escritório Souza & Associados QA',
-        slug: 'qa-advocacia-souza',
-        aiName: 'Clara',
-        businessTypeId: btAdvocacia.id,
-        onboardingCompleted: true,
-        whatsappPhoneNumber: '5511900000004',
-        address: 'Av. Paulista, 1000, sala 501',
-        city: 'São Paulo',
-        state: 'SP',
-        newClientPolicy: 'OPEN',
-      },
-    });
-
-    const legalAiConfig = await prisma.aiConfig.upsert({
-      where: { tenantId: IDS.legal },
-      update: {},
-      create: {
-        id: IDS.aiConfigLegal,
-        tenantId: IDS.legal,
-        tone: 'formal e profissional',
-        collectName: true,
-        collectCpf: true,
-        collectEmail: true,
-        salesStrategy: 'CONSULTATIVE',
-        allowPackages: false,
-        requireEntryLevel: false,
-        askIfFirstTime: true,
-      },
-    });
-
-    // Perguntas de qualificação
-    await prisma.aiQuestion.upsert({
-      where: { id: IDS.questionJur1 },
-      update: {},
-      create: {
-        id: IDS.questionJur1,
-        aiConfigId: legalAiConfig.id,
-        text: 'Qual a área do direito que precisa de auxílio? (Família, Trabalhista, Criminal, Cível, Outro)',
-        type: 'CHOICE',
-        options: ['Família', 'Trabalhista', 'Criminal', 'Cível', 'Outro'],
-        stage: 'QUALIFYING',
-        order: 1,
-        isRequired: true,
-      },
-    });
-
-    await prisma.aiQuestion.upsert({
-      where: { id: IDS.questionJur2 },
-      update: {},
-      create: {
-        id: IDS.questionJur2,
-        aiConfigId: legalAiConfig.id,
-        text: 'Pode descrever brevemente o seu caso?',
-        type: 'OPEN',
-        stage: 'QUALIFYING',
-        order: 2,
-        isRequired: true,
-      },
-    });
-
-    await prisma.professional.upsert({
-      where: { id: IDS.lawyer1 },
-      update: {},
-      create: {
-        id: IDS.lawyer1,
-        tenantId: IDS.legal,
-        name: 'Dr. Henrique Souza',
-        phone: '5511900040001',
-        sex: 'M',
-        description: 'Advogado generalista, OAB/SP 123456',
-        isActive: true,
-      },
-    });
-
-    const legalServices = [
-      {
-        id: IDS.svcConsultaJur,
-        name: 'Consulta Jurídica',
-        durationMin: 60,
-        price: 300,
-      },
-      {
-        id: IDS.svcContrato,
-        name: 'Elaboração de Contrato',
-        durationMin: 90,
-        price: 500,
-      },
-    ];
-
-    for (const svc of legalServices) {
-      await prisma.service.upsert({
-        where: { id: svc.id },
         update: {},
         create: {
-          id: svc.id,
-          tenantId: IDS.legal,
-          name: svc.name,
-          durationMin: svc.durationMin,
-          price: svc.price,
-          isActive: true,
-          isEntryLevel: true,
+          professionalId: link.professionalId,
+          serviceId: link.serviceId,
         },
-      });
-
-      await prisma.professionalService.upsert({
-        where: {
-          professionalId_serviceId: {
-            professionalId: IDS.lawyer1,
-            serviceId: svc.id,
-          },
-        },
-        update: {},
-        create: { professionalId: IDS.lawyer1, serviceId: svc.id },
       });
     }
 
-    const existingBhLegal = await prisma.businessHour.findFirst({
-      where: { tenantId: IDS.legal },
-    });
-    if (!existingBhLegal) {
-      // Escritório: Seg-Sex 09:00-18:00
-      await prisma.businessHour.createMany({
-        data: [1, 2, 3, 4, 5].map((day) => ({
-          tenantId: IDS.legal,
-          dayOfWeek: day,
-          openTime: '09:00',
-          closeTime: '18:00',
-          isOpen: true,
-        })),
-      });
-    }
+    await ensureBusinessHours(
+      prisma,
+      IDS.hygiene,
+      buildBusinessHours(IDS.hygiene, {
+        openTime: '08:00',
+        closeTime: '17:00',
+      }),
+    );
 
-    // ════════════════════════════════════════════════════════════════════
-    // 5. PERSONAL TRAINER — Pacotes AI, coleta email, 2 profissionais
-    // ════════════════════════════════════════════════════════════════════
-    console.log('  🏋️ Criando tenant Fitness...');
+    // 4) CONTRATO RECORRENTE
+    console.log('  📄 Criando tenant de contrato recorrente...');
 
     await prisma.tenant.upsert({
-      where: { id: IDS.fitness },
-      update: { businessTypeId: btPersonal.id },
+      where: { id: IDS.contract },
+      update: { businessTypeId: btContract.id },
       create: {
-        id: IDS.fitness,
-        name: 'Studio Fit QA',
-        slug: 'qa-studio-fit',
-        aiName: 'Léo',
-        businessTypeId: btPersonal.id,
+        id: IDS.contract,
+        name: 'ClimaPro Contratos QA',
+        slug: 'qa-climapro-contratos',
+        aiName: 'Maya',
+        businessTypeId: btContract.id,
         onboardingCompleted: true,
-        whatsappPhoneNumber: '5511900000005',
-        address: 'Rua do Esporte, 300',
-        city: 'São Paulo',
+        whatsappPhoneNumber: '5511900000004',
+        address: 'Av. Empresarial, 1000',
+        city: 'Sao Paulo',
         state: 'SP',
         newClientPolicy: 'OPEN',
       },
     });
 
     await prisma.aiConfig.upsert({
-      where: { tenantId: IDS.fitness },
+      where: { tenantId: IDS.contract },
       update: {},
       create: {
-        id: IDS.aiConfigFitness,
-        tenantId: IDS.fitness,
-        tone: 'energético e motivador',
+        id: IDS.aiConfigContract,
+        tenantId: IDS.contract,
+        tone: 'profissional e consultivo',
         collectName: true,
         collectCpf: false,
         collectEmail: true,
@@ -705,139 +566,277 @@ async function main() {
     });
 
     await prisma.professional.upsert({
-      where: { id: IDS.personal1 },
+      where: { id: IDS.contractTech },
       update: {},
       create: {
-        id: IDS.personal1,
-        tenantId: IDS.fitness,
-        name: 'Leonardo',
-        phone: '5511900050001',
+        id: IDS.contractTech,
+        tenantId: IDS.contract,
+        name: 'Andre Costa',
+        phone: '5511900040001',
         sex: 'M',
-        description: 'CREF 012345-G/SP, especialista em hipertrofia',
+        description: 'Tecnico lider de contratos recorrentes',
         isActive: true,
       },
     });
 
-    await prisma.professional.upsert({
-      where: { id: IDS.personal2 },
-      update: {},
-      create: {
-        id: IDS.personal2,
-        tenantId: IDS.fitness,
-        name: 'Fernanda',
-        phone: '5511900050002',
-        sex: 'F',
-        description: 'CREF 067890-G/SP, especialista em funcional',
-        isActive: true,
-      },
-    });
-
-    const fitnessServices = [
+    for (const service of [
       {
-        id: IDS.svcAvalFisica,
-        name: 'Avaliação Física',
-        durationMin: 60,
-        price: 120,
+        id: IDS.svcMonthlyContract,
+        name: 'Visita Mensal de Manutencao',
+        durationMin: 90,
+        price: 260,
       },
       {
-        id: IDS.svcPersonal,
-        name: 'Sessão de Personal',
-        durationMin: 60,
-        price: 100,
+        id: IDS.svcEmergencyVisit,
+        name: 'Atendimento Emergencial',
+        durationMin: 120,
+        price: 480,
       },
-      {
-        id: IDS.svcFuncional,
-        name: 'Treino Funcional',
-        durationMin: 45,
-        price: 80,
-      },
-    ];
-
-    for (const svc of fitnessServices) {
+    ]) {
       await prisma.service.upsert({
-        where: { id: svc.id },
+        where: { id: service.id },
         update: {},
         create: {
-          id: svc.id,
-          tenantId: IDS.fitness,
-          name: svc.name,
-          durationMin: svc.durationMin,
-          price: svc.price,
+          id: service.id,
+          tenantId: IDS.contract,
+          name: service.name,
+          durationMin: service.durationMin,
+          price: service.price,
           isActive: true,
           isEntryLevel: true,
         },
       });
 
-      // Both personals offer all services
-      for (const profId of [IDS.personal1, IDS.personal2]) {
-        await prisma.professionalService.upsert({
-          where: {
-            professionalId_serviceId: {
-              professionalId: profId,
-              serviceId: svc.id,
-            },
+      await prisma.professionalService.upsert({
+        where: {
+          professionalId_serviceId: {
+            professionalId: IDS.contractTech,
+            serviceId: service.id,
           },
-          update: {},
-          create: { professionalId: profId, serviceId: svc.id },
-        });
-      }
+        },
+        update: {},
+        create: {
+          professionalId: IDS.contractTech,
+          serviceId: service.id,
+        },
+      });
     }
 
-    // Service Package (allowAiSales = true)
     await prisma.servicePackage.upsert({
-      where: { id: IDS.pkgFitness },
+      where: { id: IDS.pkgContract },
       update: {},
       create: {
-        id: IDS.pkgFitness,
-        tenantId: IDS.fitness,
-        name: 'Pacote 10 Sessões',
-        description: '10 sessões de personal com desconto',
-        price: 800,
+        id: IDS.pkgContract,
+        tenantId: IDS.contract,
+        name: 'Plano Anual 12 Manutencoes',
+        description: 'Plano com 12 visitas preventivas com condicao especial',
+        price: 2100,
         isActive: true,
         allowAiSales: true,
       },
     });
 
-    // Package items: 10x Personal session
-    const existingPkgItem = await prisma.servicePackageItem.findFirst({
-      where: { packageId: IDS.pkgFitness, serviceId: IDS.svcPersonal },
+    const existingContractItem = await prisma.servicePackageItem.findFirst({
+      where: {
+        packageId: IDS.pkgContract,
+        serviceId: IDS.svcMonthlyContract,
+      },
     });
-    if (!existingPkgItem) {
+
+    if (!existingContractItem) {
       await prisma.servicePackageItem.create({
         data: {
-          packageId: IDS.pkgFitness,
-          serviceId: IDS.svcPersonal,
-          quantity: 10,
+          packageId: IDS.pkgContract,
+          serviceId: IDS.svcMonthlyContract,
+          quantity: 12,
         },
       });
     }
 
-    const existingBhFitness = await prisma.businessHour.findFirst({
-      where: { tenantId: IDS.fitness },
+    await ensureBusinessHours(
+      prisma,
+      IDS.contract,
+      buildBusinessHours(IDS.contract, {
+        openTime: '07:00',
+        closeTime: '19:00',
+      }),
+    );
+
+    // 5) INFRAESTRUTURA / CORPORATIVO
+    console.log('  🏢 Criando tenant de infraestrutura corporativa...');
+
+    await prisma.tenant.upsert({
+      where: { id: IDS.infrastructure },
+      update: { businessTypeId: btInfrastructure.id },
+      create: {
+        id: IDS.infrastructure,
+        name: 'Engenharia do Frio QA',
+        slug: 'qa-engenharia-do-frio',
+        aiName: 'Clara',
+        businessTypeId: btInfrastructure.id,
+        onboardingCompleted: true,
+        whatsappPhoneNumber: '5511900000005',
+        address: 'Rua das Torres, 300',
+        city: 'Sao Paulo',
+        state: 'SP',
+        newClientPolicy: 'EVALUATION_REQUIRED',
+      },
     });
-    if (!existingBhFitness) {
-      // Seg-Sáb 06:00-21:00 (academia abre cedo)
-      await prisma.businessHour.createMany({
-        data: [1, 2, 3, 4, 5, 6].map((day) => ({
-          tenantId: IDS.fitness,
-          dayOfWeek: day,
-          openTime: '06:00',
-          closeTime: '21:00',
-          isOpen: true,
-        })),
+
+    const infraAiConfig = await prisma.aiConfig.upsert({
+      where: { tenantId: IDS.infrastructure },
+      update: {},
+      create: {
+        id: IDS.aiConfigInfrastructure,
+        tenantId: IDS.infrastructure,
+        tone: 'tecnico, consultivo e formal',
+        collectName: true,
+        collectCpf: false,
+        collectEmail: true,
+        salesStrategy: 'CONSULTATIVE',
+        allowPackages: false,
+        requireEntryLevel: true,
+        askIfFirstTime: true,
+      },
+    });
+
+    await prisma.aiQuestion.upsert({
+      where: { id: IDS.questionInfra1 },
+      update: {},
+      create: {
+        id: IDS.questionInfra1,
+        aiConfigId: infraAiConfig.id,
+        text: 'Qual o tipo do imovel? (Residencial, Comercial, Industrial)',
+        type: 'CHOICE',
+        options: ['Residencial', 'Comercial', 'Industrial'],
+        stage: 'QUALIFYING',
+        order: 1,
+        isRequired: true,
+      },
+    });
+
+    await prisma.aiQuestion.upsert({
+      where: { id: IDS.questionInfra2 },
+      update: {},
+      create: {
+        id: IDS.questionInfra2,
+        aiConfigId: infraAiConfig.id,
+        text: 'Quantos ambientes serao climatizados e qual metragem aproximada?',
+        type: 'OPEN',
+        stage: 'QUALIFYING',
+        order: 2,
+        isRequired: true,
+      },
+    });
+
+    await prisma.professional.upsert({
+      where: { id: IDS.infraEngineer },
+      update: {},
+      create: {
+        id: IDS.infraEngineer,
+        tenantId: IDS.infrastructure,
+        name: 'Eng. Marcelo Paiva',
+        phone: '5511900050001',
+        sex: 'M',
+        description: 'Engenheiro responsavel por projetos de climatizacao',
+        isActive: true,
+      },
+    });
+
+    await prisma.professional.upsert({
+      where: { id: IDS.infraTech },
+      update: {},
+      create: {
+        id: IDS.infraTech,
+        tenantId: IDS.infrastructure,
+        name: 'Fernanda Alves',
+        phone: '5511900050002',
+        sex: 'F',
+        description: 'Tecnica de campo para infraestrutura e comissionamento',
+        isActive: true,
+      },
+    });
+
+    const infraServices = [
+      {
+        id: IDS.svcInfraSurvey,
+        name: 'Visita Tecnica para Infraestrutura',
+        durationMin: 120,
+        price: 250,
+        isEntryLevel: true,
+      },
+      {
+        id: IDS.svcInfraExecution,
+        name: 'Execucao de Infraestrutura de Climatizacao',
+        durationMin: 360,
+        price: 1800,
+        isEntryLevel: false,
+      },
+      {
+        id: IDS.svcVrfInstall,
+        name: 'Instalacao de Sistema VRF',
+        durationMin: 480,
+        price: 3500,
+        isEntryLevel: false,
+      },
+    ];
+
+    for (const service of infraServices) {
+      await prisma.service.upsert({
+        where: { id: service.id },
+        update: {},
+        create: {
+          id: service.id,
+          tenantId: IDS.infrastructure,
+          name: service.name,
+          durationMin: service.durationMin,
+          price: service.price,
+          isActive: true,
+          isEntryLevel: service.isEntryLevel,
+        },
       });
     }
 
-    // ════════════════════════════════════════════════════════════════════
-    console.log('✅ Seed QA finalizado! 5 tenants criados.');
+    for (const link of [
+      { professionalId: IDS.infraEngineer, serviceId: IDS.svcInfraSurvey },
+      { professionalId: IDS.infraEngineer, serviceId: IDS.svcVrfInstall },
+      { professionalId: IDS.infraTech, serviceId: IDS.svcInfraExecution },
+      { professionalId: IDS.infraTech, serviceId: IDS.svcVrfInstall },
+    ]) {
+      await prisma.professionalService.upsert({
+        where: {
+          professionalId_serviceId: {
+            professionalId: link.professionalId,
+            serviceId: link.serviceId,
+          },
+        },
+        update: {},
+        create: {
+          professionalId: link.professionalId,
+          serviceId: link.serviceId,
+        },
+      });
+    }
+
+    await ensureBusinessHours(
+      prisma,
+      IDS.infrastructure,
+      buildBusinessHours(IDS.infrastructure, {
+        openTime: '08:00',
+        closeTime: '19:00',
+        days: [1, 2, 3, 4, 5],
+      }),
+    );
+
+    console.log('✅ Seed QA finalizado! 5 tenants de climatizacao criados.');
     console.log('   IDs dos tenants:');
-    console.log(`   🪒 Barbearia:  ${IDS.barbershop}`);
-    console.log(`   🏥 Clínica:    ${IDS.health}`);
-    console.log(`   💇 Salão:      ${IDS.beauty}`);
-    console.log(`   ⚖️  Advocacia:  ${IDS.legal}`);
-    console.log(`   🏋️ Fitness:    ${IDS.fitness}`);
-  } catch (e) {
-    console.error('❌ Erro no seed QA:', e);
+    console.log(`   ❄️ Instalacao:     ${IDS.install}`);
+    console.log(`   🔧 Manutencao:     ${IDS.maintenance}`);
+    console.log(`   🧼 Higienizacao:   ${IDS.hygiene}`);
+    console.log(`   📄 Contratos:      ${IDS.contract}`);
+    console.log(`   🏢 Infraestrutura: ${IDS.infrastructure}`);
+  } catch (error) {
+    console.error('❌ Erro no seed QA:', error);
     process.exit(1);
   } finally {
     await prisma.$disconnect();

@@ -34,6 +34,7 @@ import { SubscriptionPlanModule } from './subscription-plan/subscription-plan.mo
 import { ClientSubscriptionModule } from './client-subscription/client-subscription.module';
 import { TenantFaqInfoModule } from './tenant-faq-info/tenant-faq-info.module';
 import { PublicBookingModule } from './public-booking/public-booking.module';
+import { QuoteModule } from './quote/quote.module';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { PublicBookingModule } from './public-booking/public-booking.module';
     ClientSubscriptionModule,
     TenantFaqInfoModule,
     PublicBookingModule,
+    QuoteModule,
   ],
   controllers: [AppController],
   providers: [AppService],

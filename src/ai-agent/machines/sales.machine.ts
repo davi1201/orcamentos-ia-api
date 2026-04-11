@@ -8,7 +8,7 @@ import {
   MachineResponse,
 } from './machine.interface';
 import { LlmProvider, LlmMessage } from '../llm/index';
-import { ClaudeProvider } from '../llm/claude.provider';
+import { LlmGatewayService } from '../llm/llm-gateway.service';
 import { AiToolExecutorService } from '../ai-tool-executor.service';
 import { PipelineManagerService } from '../pipeline-manager.service';
 import { AiPromptBuilderService } from '../ai-prompt-builder.service';
@@ -37,7 +37,7 @@ export class SalesMachineService implements IAgentMachine {
   private llm: LlmProvider;
 
   constructor(
-    private claudeProvider: ClaudeProvider,
+    private llmGateway: LlmGatewayService,
     private toolExecutor: AiToolExecutorService,
     private pipelineManager: PipelineManagerService,
     private promptBuilder: AiPromptBuilderService,
@@ -47,7 +47,7 @@ export class SalesMachineService implements IAgentMachine {
     private aiDebug: AiDebugService,
     private intentExtractor: MessageIntentExtractorService,
   ) {
-    this.llm = claudeProvider;
+    this.llm = llmGateway;
   }
   private async countActiveProfessionals(
     tenantId: string,
@@ -461,6 +461,11 @@ export class SalesMachineService implements IAgentMachine {
         messages: aiMessages,
         tools: availableTools,
         temperature: 0.2,
+        metadata: {
+          tenantId,
+          clientPhone,
+          intent: this.intent,
+        },
       });
 
       if (response.usage) {
@@ -1177,6 +1182,11 @@ export class SalesMachineService implements IAgentMachine {
             },
           ],
           temperature: 0,
+          metadata: {
+            tenantId,
+            clientPhone,
+            intent: this.intent,
+          },
           tools: [],
         });
         if (finalTry.usage) {
@@ -1615,60 +1625,42 @@ export class SalesMachineService implements IAgentMachine {
     if (genericBookingIntent) return false;
 
     const serviceKeywords = [
-      // Beleza / Barbearia
-      'corte',
-      'cortar',
-      'cabelo',
-      'barba',
-      'barbear',
-      'unha',
-      'manicure',
-      'pedicure',
-      'massagem',
-      'depilação',
-      'depilar',
-      'sobrancelha',
-      'hidratação',
-      'escova',
-      'progressiva',
-      'coloração',
-      'tintura',
-      'botox',
-      'design',
-      'micropigmentação',
-      // Saúde
-      'consulta',
-      'avaliação',
-      'exame',
-      'retorno',
-      'sessão',
-      'fisioterapia',
-      'nutrição',
-      'psicologia',
-      'terapia',
-      'acupuntura',
-      'drenagem',
-      // Fitness / Esportes
-      'treino',
-      'aula',
-      'personal',
-      'pilates',
-      'yoga',
-      'funcional',
-      // Educação / Consultoria
-      'mentoria',
-      'coaching',
-      'curso',
-      'reunião',
-      'assessoria',
-      // Pets
-      'banho',
-      'tosa',
-      'vacina',
-      // Genéricos de serviço
-      'limpeza',
-      'pele',
-      'tratamento',
+      // Climatizacao / HVAC
+      'instalacao',
+      'instalar',
+      'split',
+      'multi split',
+      'multisplit',
+      'vrf',
+      'cassete',
+      'piso teto',
+      'btu',
+      'dimensionamento',
+      'visita tecnica',
+      'vistoria tecnica',
+      'infraestrutura',
+      'dreno',
+      'tubulacao',
+      'linha frigorigena',
+      'carga de gas',
+      'gas refrigerante',
+      'vazamento',
+      'compressor',
+      'evaporadora',
+      'condensadora',
+      'manutencao',
+      'preventiva',
+      'corretiva',
+      'higienizacao',
+      'limpeza tecnica',
+      'pmoc',
+      'laudo',
+      'comissionamento',
+      'contrato de manutencao',
+      // Genericos de servico
+      'orcamento',
+      'servico',
+      'atendimento tecnico',
     ];
     return serviceKeywords.some((kw) => normalized.includes(kw));
   }

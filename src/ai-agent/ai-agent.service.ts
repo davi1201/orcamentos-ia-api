@@ -1,5 +1,11 @@
 // src/ai-agent/ai-agent.service.ts
-import { Injectable, Inject, forwardRef, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Inject,
+  Optional,
+  forwardRef,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
@@ -32,6 +38,8 @@ import { PipelineManagerService } from './pipeline-manager.service';
 import { AiRuntimeKeysService } from './ai-runtime-keys.service';
 import { AiTurnReducerService } from './ai-turn-reducer.service';
 import { AiObservabilityService } from './ai-observability.service';
+import { LlmGatewayService } from './llm';
+import { MastraOrchestratorService } from '../mastra/mastra-orchestrator.service';
 
 @Injectable()
 export class AiAgentService {
@@ -53,6 +61,7 @@ export class AiAgentService {
     private contentGuard: ContentGuardService,
     private responseValidator: ResponseValidatorService,
     private profileResolver: BusinessProfileResolver,
+    private llmGateway: LlmGatewayService,
     private aiUsageService: AiUsageService,
     private toolExecutor: AiToolExecutorService,
     private pipelineManager: PipelineManagerService,
@@ -60,6 +69,9 @@ export class AiAgentService {
     private aiTurnReducer: AiTurnReducerService,
     private aiObservability: AiObservabilityService,
     private configService: ConfigService,
+    @Optional()
+    @Inject('MASTRA_ORCHESTRATOR')
+    private mastraOrchestrator: MastraOrchestratorService | null,
   ) {
     this.machines.set(IntentType.NEW_SALES, this.salesMachine);
     this.machines.set(IntentType.MANAGE_APPOINTMENT, this.managementMachine);
@@ -639,7 +651,16 @@ export class AiAgentService {
           break;
         }
 
-        const result = await activeMachine.process(context);
+        const useMastra =
+          this.mastraOrchestrator &&
+          this.configService.get('AI_AGENT_MODE') === 'mastra';
+
+        const result = useMastra
+          ? await this.mastraOrchestrator!.process(
+              context,
+              globalState.activeIntent,
+            )
+          : await activeMachine.process(context);
 
         // ── TRACK USAGE: registrar consumo de tokens ──
         if (result.usage && result.usage.llmCalls > 0) {
@@ -647,7 +668,7 @@ export class AiAgentService {
             .trackUsage({
               tenantId: tenant.id,
               conversationId: conversation.id,
-              model: process.env.CLAUDE_MODEL || 'claude-haiku-4-5-20251001',
+              model: this.resolveTrackedLlmModel(),
               usage: result.usage,
               stage:
                 result.updatedState?.pipelineState ?? globalState.activeIntent,
@@ -1393,6 +1414,10 @@ export class AiAgentService {
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 100);
+  }
+
+  private resolveTrackedLlmModel(): string {
+    return this.llmGateway.getActiveModelName();
   }
 
   private normalizeForMatch(value: string): string {

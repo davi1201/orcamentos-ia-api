@@ -58,13 +58,13 @@ export class BusinessProfileResolver {
     );
     const typeName = this.normalize(tenant.businessType?.name || '');
 
-    // 1. Tenta match exato: "beleza_barbearia"
+    // 1. Tenta match exato: "climatizacao_instalacao"
     const exactKey = `${categoryName}_${typeName}`;
     if (BUSINESS_PROFILES[exactKey]) {
       return BUSINESS_PROFILES[exactKey];
     }
 
-    // 2. Tenta por categoria: "beleza"
+    // 2. Tenta por categoria: "climatizacao"
     if (categoryName && BUSINESS_PROFILES[categoryName]) {
       return BUSINESS_PROFILES[categoryName];
     }
@@ -96,11 +96,8 @@ export class BusinessProfileResolver {
   ): BusinessProfile | null {
     const combined = `${categoryName} ${typeName}`;
     const keywordMap: Record<string, string> = {
-      'barbearia|barber': 'beleza_barbearia',
-      'clinica|clinic|medic|saude|quiroprax|fisio|odonto|dent|psico|nutri':
-        'saude',
-      'salao|salon|cabeleir|estetica|manicure|nail|sobrancelha|lash|makeup':
-        'beleza',
+      'ar\s*condicionado|climatiz|hvac|split|btu|refriger|pmoc|instalac|manutencao|higieniz|limpeza\s+tecnica':
+        'climatizacao',
       'advocacia|advogad|juridic|law|direito': 'juridico',
       'escola|professor|curso|aula|educa': 'educacao',
       'personal|academia|gym|fitness|pilates|yoga|crossfit': 'fitness',

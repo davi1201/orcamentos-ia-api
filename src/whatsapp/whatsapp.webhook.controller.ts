@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PusherService } from '../chat/pusher.service';
 import { ApiTags } from '@nestjs/swagger';
 import { WebhookDocs } from '../common/docs/webhooks.docs';
+import { WhatsappMessageOrchestratorService } from './whatsapp-message-orchestrator.service';
 
 @ApiTags('Webhooks')
 @Controller('webhooks/whatsapp')
@@ -19,6 +20,7 @@ export class WhatsappWebhookController {
     private readonly aiAgentService: AiAgentService,
     private readonly prisma: PrismaService,
     private readonly pusher: PusherService,
+    private readonly messageOrchestrator: WhatsappMessageOrchestratorService,
   ) {}
 
   @Post()
@@ -223,25 +225,25 @@ export class WhatsappWebhookController {
       }
 
       console.log(`💬 Texto de ${from} (${pushName}): ${text}`);
-      await this.aiAgentService.processMessage({
+      await this.messageOrchestrator.processText({
         from,
         text: enrichedText,
-        pushName,
-        phoneNumberId: instanceNumber,
-        instanceName,
+        pushName: pushName ?? undefined,
+        phoneNumberId: instanceNumber ?? undefined,
+        instanceName: instanceName ?? undefined,
         receivedAt: messageTimestamp,
         messageId: message.key?.id,
         remoteJid,
       });
     } else if (isAudio) {
       console.log(`🎤 Áudio de ${from} (${pushName})`);
-      await this.aiAgentService.processAudio({
+      await this.messageOrchestrator.processAudio({
         from,
         messageId: message.key.id,
         rawMessage: message,
-        pushName,
-        phoneNumberId: instanceNumber,
-        instanceName,
+        pushName: pushName ?? undefined,
+        phoneNumberId: instanceNumber ?? undefined,
+        instanceName: instanceName ?? undefined,
         receivedAt: messageTimestamp,
         remoteJid,
       });

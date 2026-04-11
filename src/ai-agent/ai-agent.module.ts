@@ -1,4 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AiAgentService } from './ai-agent.service';
 import { AiAgentController } from './ai-agent.controller';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -7,6 +8,7 @@ import { AppointmentModule } from '../appointment/appointment.module';
 import { PaymentModule } from '../payment/payment.module';
 import { ClientPackageModule } from '../client-package/client-package.module';
 import { ClaudeProvider } from './llm';
+import { MastraProvider, LlmGatewayService } from './llm';
 import { AiPromptBuilderService } from './ai-prompt-builder.service';
 import { ClaudePromptBuilderService } from './claude-prompt-builder.service';
 import { AiToolExecutorService } from './ai-tool-executor.service';
@@ -30,9 +32,12 @@ import { AiServiceClassifierService } from './extractors/ai-service-classifier.s
 import { AiRuntimeKeysService } from './ai-runtime-keys.service';
 import { AiTurnReducerService } from './ai-turn-reducer.service';
 import { AiObservabilityService } from './ai-observability.service';
+import { MastraOrchestratorService } from '../mastra/mastra-orchestrator.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Module({
   imports: [
+    ConfigModule,
     PrismaModule,
     RedisModule,
     forwardRef(() => WhatsappModule),
@@ -44,6 +49,8 @@ import { AiObservabilityService } from './ai-observability.service';
   providers: [
     AiAgentService,
     ClaudeProvider,
+    MastraProvider,
+    LlmGatewayService,
     ClaudePromptBuilderService,
     {
       provide: AiPromptBuilderService,
@@ -68,6 +75,29 @@ import { AiObservabilityService } from './ai-observability.service';
     DateParserService,
     MessageIntentExtractorService,
     AiServiceClassifierService,
+    {
+      provide: 'MASTRA_ORCHESTRATOR',
+      useFactory: (config: ConfigService, ...deps: any[]) => {
+        if (config.get('AI_AGENT_MODE') !== 'mastra') return null;
+        return new MastraOrchestratorService(
+          deps[0], // config
+          deps[1], // toolExecutor
+          deps[2], // promptBuilder
+          deps[3], // pipelineManager
+          deps[4], // profileResolver
+          deps[5], // prisma
+        );
+      },
+      inject: [
+        ConfigService,
+        ConfigService,
+        AiToolExecutorService,
+        AiPromptBuilderService,
+        PipelineManagerService,
+        BusinessProfileResolver,
+        PrismaService,
+      ],
+    },
   ],
   exports: [AiAgentService, AiPromptBuilderService, AiUsageService],
 })

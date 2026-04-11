@@ -11,7 +11,7 @@ export const BUSINESS_PROFILES: Record<string, BusinessProfile> = {
   // ── SAÚDE ──
   saude: {
     slug: 'health',
-    establishmentLabel: 'clínica',
+    establishmentLabel: 'empresa',
     article: 'a',
     professionalLabel: 'profissional',
     serviceLabel: 'procedimento',
@@ -31,42 +31,25 @@ export const BUSINESS_PROFILES: Record<string, BusinessProfile> = {
     ].join('\n'),
   },
 
-  // ── BELEZA / ESTÉTICA ──
-  beleza: {
-    slug: 'beauty',
-    establishmentLabel: 'salão',
-    article: 'o',
-    professionalLabel: 'profissional',
-    serviceLabel: 'serviço',
-    appointmentLabel: 'horário',
-    defaultTone: 'descontraído e simpático',
-    activePipelineStages: [
-      PipelineState.GATHERING,
-      PipelineState.PRESENTING,
-      PipelineState.BOOKING,
-    ],
-    contextInstructions: [
-      'Seja objetivo e ágil. Clientes de beleza valorizam praticidade.',
-      'Se o cliente pedir sugestão, recomende os serviços mais populares.',
-    ].join('\n'),
-  },
-
-  beleza_barbearia: {
-    slug: 'barbershop',
-    establishmentLabel: 'barbearia',
+  // ── CLIMATIZAÇÃO ──
+  climatizacao: {
+    slug: 'hvac',
+    establishmentLabel: 'empresa',
     article: 'a',
-    professionalLabel: 'barbeiro',
+    professionalLabel: 'técnico',
     serviceLabel: 'serviço',
-    appointmentLabel: 'horário',
-    defaultTone: 'descontraído e direto',
+    appointmentLabel: 'visita técnica',
+    defaultTone: 'consultivo e objetivo',
     activePipelineStages: [
       PipelineState.GATHERING,
+      PipelineState.QUALIFYING,
       PipelineState.PRESENTING,
       PipelineState.BOOKING,
     ],
     contextInstructions: [
-      'Seja informal e objetivo. Cliente de barbearia quer agilidade.',
-      'Se o profissional tiver apelido, use-o naturalmente.',
+      'Priorize linguagem clara e técnica, sem excesso de jargão.',
+      'Quando houver dúvida de capacidade (BTU), ofereça visita técnica para dimensionamento.',
+      'Em casos de pane, vazamento ou falha total, priorize horários próximos.',
     ].join('\n'),
   },
 
@@ -177,12 +160,12 @@ export const BUSINESS_PROFILES: Record<string, BusinessProfile> = {
   // ── DEFAULT (fallback genérico) ──
   default: {
     slug: 'generic',
-    establishmentLabel: 'estabelecimento',
-    article: 'o',
-    professionalLabel: 'profissional',
+    establishmentLabel: 'empresa',
+    article: 'a',
+    professionalLabel: 'técnico',
     serviceLabel: 'serviço',
-    appointmentLabel: 'agendamento',
-    defaultTone: 'amigável e profissional',
+    appointmentLabel: 'visita técnica',
+    defaultTone: 'consultivo e profissional',
     activePipelineStages: [
       PipelineState.GATHERING,
       PipelineState.PRESENTING,

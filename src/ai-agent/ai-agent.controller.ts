@@ -1,10 +1,21 @@
-import { Controller, Get, Body, Patch, Post, UseGuards, Logger } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Body,
+  Patch,
+  Post,
+  UseGuards,
+  Logger,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClerkAuthGuard } from '../auth/clerk.guard';
 import { CurrentTenant } from '../auth/current-tenant.decorator';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UpdateAiConfigDto } from './dto/ai-config.dto';
-import { SimulateMessageDto, SimulationResponseDto } from './dto/simulation.dto';
+import {
+  SimulateMessageDto,
+  SimulationResponseDto,
+} from './dto/simulation.dto';
 import { AiAgentService } from './ai-agent.service';
 import { SalesStrategy, QuestionType, PipelineState } from '@prisma/client';
 import { RedisService } from '../redis/redis.service';
@@ -84,7 +95,9 @@ export class AiAgentController {
     // ── LIMPANDO CACHE DO REDIS PARA REFLETIR NA IA IMEDIATAMENTE ──
     const cacheKey = `cache:tenant_full_config:${tenantId}`;
     await this.redis.del(cacheKey);
-    this.logger.debug(`Cache cleared for tenant ${tenantId} due to config update.`);
+    this.logger.debug(
+      `Cache cleared for tenant ${tenantId} due to config update.`,
+    );
 
     return result;
   }
@@ -94,49 +107,109 @@ export class AiAgentController {
   async getOptions() {
     return {
       tones: [
-        { value: 'amigável e acolhedor', label: 'Amigável', description: 'Ideal para bem-estar e estética' },
-        { value: 'profissional e formal', label: 'Formal', description: 'Ideal para clínicas médicas ou advocacia' },
-        { value: 'descontraído e engraçado', label: 'Descontraído', description: 'Ideal para barbearias e estúdios criativos' },
-        { value: 'direto e focado em eficiência', label: 'Pragmático', description: 'Focado em resolver o problema rápido' },
-        { value: 'educativo e empático', label: 'Educador', description: 'Explica o porquê de cada coisa' },
+        {
+          value: 'amigável e acolhedor',
+          label: 'Amigável',
+          description: 'Ideal para atendimento residencial e fidelizacao',
+        },
+        {
+          value: 'profissional e formal',
+          label: 'Formal',
+          description: 'Ideal para contratos corporativos e B2B',
+        },
+        {
+          value: 'descontraído e engraçado',
+          label: 'Descontraído',
+          description: 'Ideal para comunicacao leve sem perder objetividade',
+        },
+        {
+          value: 'direto e focado em eficiência',
+          label: 'Pragmático',
+          description: 'Focado em resolver o problema rápido',
+        },
+        {
+          value: 'educativo e empático',
+          label: 'Educador',
+          description: 'Explica o porquê de cada coisa',
+        },
       ],
       systemFields: [
-        { value: 'NAME', label: 'Nome Completo', description: 'Coleta o nome do cliente' },
-        { value: 'CPF', label: 'CPF', description: 'Obrigatório para pagamentos gateway' },
-        { value: 'EMAIL', label: 'E-mail', description: 'Para envio de comprovantes' },
-        { value: 'BIRTH_DATE', label: 'Data de Nascimento', description: 'Para perfil do cliente' },
-        { value: 'ADDRESS', label: 'Endereço', description: 'Para atendimentos domiciliares' },
+        {
+          value: 'NAME',
+          label: 'Nome Completo',
+          description: 'Coleta o nome do cliente',
+        },
+        {
+          value: 'CPF',
+          label: 'CPF',
+          description: 'Obrigatório para pagamentos gateway',
+        },
+        {
+          value: 'EMAIL',
+          label: 'E-mail',
+          description: 'Para envio de comprovantes',
+        },
+        {
+          value: 'BIRTH_DATE',
+          label: 'Data de Nascimento',
+          description: 'Para perfil do cliente',
+        },
+        {
+          value: 'ADDRESS',
+          label: 'Endereço',
+          description: 'Para atendimentos domiciliares',
+        },
       ],
       salesStrategies: [
-        { 
-          value: SalesStrategy.CONSULTATIVE, 
-          label: 'Consultiva', 
-          description: 'A IA tenta entender a dor do cliente antes de oferecer qualquer serviço.' 
+        {
+          value: SalesStrategy.CONSULTATIVE,
+          label: 'Consultiva',
+          description:
+            'A IA tenta entender a dor do cliente antes de oferecer qualquer serviço.',
         },
-        { 
-          value: SalesStrategy.DIRECT, 
-          label: 'Direta', 
-          description: 'A IA foca em mostrar os serviços e a agenda o mais rápido possível.' 
+        {
+          value: SalesStrategy.DIRECT,
+          label: 'Direta',
+          description:
+            'A IA foca em mostrar os serviços e a agenda o mais rápido possível.',
         },
-        { 
-          value: SalesStrategy.ANCHORING, 
-          label: 'Ancoragem de Preço', 
-          description: 'A IA sempre mostra o valor avulso primeiro e logo em seguida o valor do pacote com o desconto calculado, para parecer mais vantajoso.' 
+        {
+          value: SalesStrategy.ANCHORING,
+          label: 'Ancoragem de Preço',
+          description:
+            'A IA sempre mostra o valor avulso primeiro e logo em seguida o valor do pacote com o desconto calculado, para parecer mais vantajoso.',
         },
-        { 
-          value: SalesStrategy.UPSIDEDOWN, 
-          label: 'Pacote Primeiro', 
-          description: 'A IA sempre tenta vender o pacote/assinatura antes mesmo de mencionar o serviço individual.' 
+        {
+          value: SalesStrategy.UPSIDEDOWN,
+          label: 'Pacote Primeiro',
+          description:
+            'A IA sempre tenta vender o pacote/assinatura antes mesmo de mencionar o serviço individual.',
         },
       ],
       questionTypes: [
-        { value: QuestionType.OPEN, label: 'Aberta', description: 'Resposta livre em texto' },
-        { value: QuestionType.CHOICE, label: 'Múltipla Escolha', description: 'Opções pré-definidas' },
+        {
+          value: QuestionType.OPEN,
+          label: 'Aberta',
+          description: 'Resposta livre em texto',
+        },
+        {
+          value: QuestionType.CHOICE,
+          label: 'Múltipla Escolha',
+          description: 'Opções pré-definidas',
+        },
       ],
       pipelineStages: [
-        { value: PipelineState.QUALIFYING, label: 'Qualificação', description: 'Início da conversa' },
-        { value: PipelineState.EDUCATING, label: 'Educação', description: 'Antes de mostrar preços' },
-      ]
+        {
+          value: PipelineState.QUALIFYING,
+          label: 'Qualificação',
+          description: 'Início da conversa',
+        },
+        {
+          value: PipelineState.EDUCATING,
+          label: 'Educação',
+          description: 'Antes de mostrar preços',
+        },
+      ],
     };
   }
 

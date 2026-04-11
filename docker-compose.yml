@@ -1,4 +1,29 @@
+name: orcamentos-saas
+
 services:
+  # ── Postgres dedicado ao novo projeto ───────────────────────────
+  postgres-app:
+    image: postgres:16-alpine
+    ports:
+      - "${DOCKER_POSTGRES_PORT:-5434}:5432"
+    environment:
+      POSTGRES_USER: ${DOCKER_POSTGRES_USER:-orcamentos}
+      POSTGRES_PASSWORD: ${DOCKER_POSTGRES_PASSWORD:-orcamentos}
+      POSTGRES_DB: ${DOCKER_POSTGRES_DB:-orcamentos_saas}
+    volumes:
+      - postgres_app_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${DOCKER_POSTGRES_USER:-orcamentos} -d ${DOCKER_POSTGRES_DB:-orcamentos_saas}",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # ── NestJS API ──────────────────────────────────────────────────
   api:
     build: .
@@ -7,8 +32,8 @@ services:
     environment:
       PORT: ${PORT:-3333}
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL}
-      REDIS_URL: ${REDIS_URL:-redis://redis-app:6379}
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql://orcamentos:orcamentos@postgres-app:5432/orcamentos_saas?schema=public}
+      REDIS_URL: ${DOCKER_REDIS_URL:-redis://redis-app:6379}
       # Clerk
       CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
       CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY}
@@ -17,10 +42,19 @@ services:
       CLAUDE_API_KEY: ${CLAUDE_API_KEY}
       CLAUDE_MODEL: ${CLAUDE_MODEL}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
+      # WhatsApp Orchestrator
+      WHATSAPP_ORCHESTRATOR_MODE: ${WHATSAPP_ORCHESTRATOR_MODE:-legacy}
+      MASTRA_GATEWAY_URL: ${MASTRA_GATEWAY_URL:-https://gateway-api.mastra.ai/v1/chat/completions}
+      MASTRA_API_KEY: ${MASTRA_API_KEY}
+      MASTRA_MODEL: ${MASTRA_MODEL:-gpt-5-mini}
+      MASTRA_TIMEOUT_MS: ${MASTRA_TIMEOUT_MS:-10000}
+      MASTRA_MAX_RETRIES: ${MASTRA_MAX_RETRIES:-2}
+      # Quote PDF
+      QUOTE_PDF_STORAGE_DIR: ${QUOTE_PDF_STORAGE_DIR:-/app/storage}
       # Evolution
-      EVOLUTION_API_URL: ${EVOLUTION_API_URL:-http://evolution:8080}
-      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
-      APP_URL: ${APP_URL}
+      EVOLUTION_API_URL: ${DOCKER_EVOLUTION_API_URL:-http://evolution:8080}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-orcamentos-evolution-key}
+      APP_URL: ${APP_URL:-http://localhost:${PORT:-3333}/api}
       # Pusher
       PUSHER_APP_ID: ${PUSHER_APP_ID}
       PUSHER_KEY: ${PUSHER_KEY}
@@ -39,7 +73,11 @@ services:
       FRONTEND_URL: ${FRONTEND_URL}
       REMINDER_CONFIRMATION_MINUTES: ${REMINDER_CONFIRMATION_MINUTES:-1440}
       REMINDER_NOTIFICATION_MINUTES: ${REMINDER_NOTIFICATION_MINUTES:-60}
+    volumes:
+      - quote_storage_data:/app/storage
     depends_on:
+      postgres-app:
+        condition: service_healthy
       redis-app:
         condition: service_healthy
       evolution:
@@ -76,13 +114,13 @@ services:
   evolution:
     image: evoapicloud/evolution-api:v2.3.7
     ports:
-      - "8080:8080"
+      - "${DOCKER_EVOLUTION_PORT:-8081}:8080"
     environment:
       AUTHENTICATION_TYPE: apikey
-      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY}
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-orcamentos-evolution-key}
       DATABASE_ENABLED: "true"
       DATABASE_PROVIDER: postgresql
-      DATABASE_CONNECTION_URI: ${EVOLUTION_DATABASE_URL}
+      DATABASE_CONNECTION_URI: ${DOCKER_EVOLUTION_DATABASE_URL:-postgresql://orcamentos:orcamentos@postgres-app:5432/evolution_orcamentos}
       DATABASE_CONNECTION_CLIENT_NAME: evolution
       CACHE_REDIS_ENABLED: "true"
       CACHE_REDIS_URI: redis://redis-evolution:6379
@@ -98,11 +136,15 @@ services:
     volumes:
       - evolution_data:/evolution/instances
     depends_on:
+      postgres-app:
+        condition: service_healthy
       redis-evolution:
         condition: service_healthy
     restart: unless-stopped
 
 volumes:
+  postgres_app_data:
   redis_app_data:
   redis_evolution_data:
   evolution_data:
+  quote_storage_data:

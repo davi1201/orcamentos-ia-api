@@ -30,6 +30,14 @@ export class ClaudeProvider implements LlmProvider {
     this.model = process.env.CLAUDE_MODEL ?? 'claude-haiku-4-5-20251001';
   }
 
+  isConfigured(): boolean {
+    return !!(process.env.CLAUDE_API_KEY ?? '').trim();
+  }
+
+  getModelName(): string {
+    return this.model;
+  }
+
   async call(options: LlmCallOptions): Promise<LlmResponse> {
     // Separar system prompt das mensagens de conversa
     const { systemPrompt, messages } = this.buildMessages(options.messages);
@@ -97,6 +105,8 @@ export class ClaudeProvider implements LlmProvider {
       finishReason: response.stop_reason === 'tool_use' ? 'tool_calls' : 'stop',
       content: textContent || null,
       toolCalls: hasToolCalls ? toolCalls : null,
+      provider: 'claude',
+      model: this.model,
       usage: {
         promptTokens: response.usage.input_tokens,
         completionTokens: response.usage.output_tokens,

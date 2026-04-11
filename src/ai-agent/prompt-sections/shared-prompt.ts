@@ -75,7 +75,7 @@ export function buildGreetingCore(ctx: PromptBuildContext): string {
     lines.push(
       `Mensagem de boas-vindas configurada: "${ctx.aiConfig.welcomeMessage}"`,
       'FORMATO OBRIGATÓRIO da saudação:',
-      '  Linha 1: Saudação + apresentação (ex: "Boa noite! Eu sou Olga, assistente da Clínica...")',
+      '  Linha 1: Saudação + apresentação (ex: "Boa noite! Eu sou Olga, assistente da empresa...")',
       '  Linha 2: (linha em branco — use \\n\\n)',
       '  Linha 3: Mensagem de boas-vindas EXATAMENTE como configurada acima',
       '⛔ NÃO junte a mensagem de boas-vindas na mesma frase da apresentação. SEMPRE separe com \\n\\n.',

@@ -1,7 +1,7 @@
 // src/ai-agent/router/intent-router.service.ts
 import { Injectable, Logger } from '@nestjs/common';
 import { LlmProvider } from '../llm/index';
-import { ClaudeProvider } from '../llm/claude.provider';
+import { LlmGatewayService } from '../llm/llm-gateway.service';
 import { IntentType } from '../machines/machine.interface';
 import { BOT_DICTIONARY } from '../constants/bot-dictionary';
 import { BusinessProfile } from '../types/agent.types';
@@ -17,8 +17,8 @@ export class IntentRouterService {
   private readonly logger = new Logger(IntentRouterService.name);
   private llm: LlmProvider;
 
-  constructor(private claudeProvider: ClaudeProvider) {
-    this.llm = claudeProvider;
+  constructor(private llmGateway: LlmGatewayService) {
+    this.llm = llmGateway;
   }
 
   async determineIntent(
@@ -256,7 +256,7 @@ export class IntentRouterService {
     normalized: string,
   ): boolean {
     const hasFaqTopic =
-      /parcel|cartao|credito|debito|pix|pagamento|convenio|convenios|odontologico|estacionamento|enderec|localiza|mapa|horario\s+de\s+(funcionamento|atendimento)|que\s+horas\s+(voces|voc[ee]s|a\s+clinica|o\s+estabelecimento)|abre|fecha|desconto|fidelidade|estudante|idoso|crianca|criancas|emergencia|urgencia|biosseguranca|esterilizacao|primeira\s+consulta/.test(
+      /parcel|cartao|credito|debito|pix|pagamento|convenio|convenios|odontologico|estacionamento|enderec|localiza|mapa|horario\s+de\s+(funcionamento|atendimento)|que\s+horas\s+(voces|voc[ee]s|a\s+empresa|o\s+estabelecimento)|abre|fecha|desconto|fidelidade|estudante|idoso|crianca|criancas|emergencia|urgencia|biosseguranca|esterilizacao|primeira\s+consulta/.test(
         normalized,
       );
     if (!hasFaqTopic) {
@@ -330,6 +330,9 @@ Output ONLY a raw JSON object: {"intent": "INTENT_NAME"}`;
         ],
         temperature: 0,
         tools: [],
+        metadata: {
+          intent: 'INTENT_ROUTER',
+        },
       });
 
       const raw = (response.content || '').trim();

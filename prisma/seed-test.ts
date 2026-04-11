@@ -10,7 +10,7 @@ async function main() {
   const adapter = new PrismaPg(pool as any);
   const prisma = new PrismaClient({ adapter });
 
-  console.log('🌱 Seeding test database with business data...');
+  console.log('🌱 Seeding test database with HVAC business data...');
 
   const tenantId = '1d447aae-68c7-47e6-863b-a0fc736ea29a';
 
@@ -21,8 +21,8 @@ async function main() {
       update: {},
       create: {
         id: tenantId,
-        name: 'Tenant de Teste',
-        slug: 'test-tenant',
+        name: 'ClimaTest Instalacoes',
+        slug: 'climatest-instalacoes',
         onboardingCompleted: true,
       },
     });
@@ -31,7 +31,7 @@ async function main() {
     const professional = await prisma.professional.create({
       data: {
         tenantId,
-        name: 'Profissional de Teste',
+        name: 'Tecnico de Teste',
         phone: '5544888888888',
         isActive: true,
       },
@@ -41,9 +41,9 @@ async function main() {
     const service = await prisma.service.create({
       data: {
         tenantId,
-        name: 'Serviço de Teste',
-        durationMin: 60,
-        price: 100,
+        name: 'Instalacao Split 12000 BTUs',
+        durationMin: 180,
+        price: 850,
         isActive: true,
       },
     });
@@ -56,7 +56,7 @@ async function main() {
       },
     });
 
-    console.log('✅ Test database business data seeded!');
+    console.log('✅ Test database HVAC business data seeded!');
   } catch (e) {
     console.error('❌ Erro no seed de teste:', e);
     process.exit(1);

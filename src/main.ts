@@ -3,6 +3,8 @@ import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
+import * as express from 'express';
+import * as path from 'path';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
@@ -14,6 +16,10 @@ async function bootstrap() {
       transform: true,
     }),
   );
+
+  const storageBaseDir =
+    process.env.QUOTE_PDF_STORAGE_DIR || path.resolve(process.cwd(), 'storage');
+  app.use('/storage', express.static(storageBaseDir));
 
   const configuredOrigins = [
     process.env.FRONTEND_URL,

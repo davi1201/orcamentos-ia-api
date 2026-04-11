@@ -3,15 +3,15 @@ import { PipelineState } from '@prisma/client';
 
 export interface BusinessProfile {
   slug: string;
-  /** Label do estabelecimento: "clínica", "barbearia", "escritório" */
+  /** Label do estabelecimento: "empresa", "escritorio" */
   establishmentLabel: string;
-  /** Artigo: "a" (a clínica), "o" (o escritório) */
+  /** Artigo: "a" (a empresa), "o" (o escritorio) */
   article: string;
-  /** Label do profissional: "profissional", "barbeiro", "advogado" */
+  /** Label do profissional: "técnico", "profissional", "advogado" */
   professionalLabel: string;
-  /** Label do serviço: "procedimento", "corte", "consulta" */
+  /** Label do serviço: "serviço", "procedimento", "consulta" */
   serviceLabel: string;
-  /** Label do agendamento: "consulta", "horário", "atendimento" */
+  /** Label do agendamento: "visita técnica", "consulta", "atendimento" */
   appointmentLabel: string;
   /** Tom padrão */
   defaultTone: string;

@@ -16,6 +16,7 @@ describe('AiAgentService', () => {
       {} as any,
       {} as any,
       {} as any,
+      { getActiveModelName: jest.fn(() => 'claude-haiku-4-5-20251001') } as any,
       {} as any,
       {} as any,
       {} as any,
@@ -31,6 +32,7 @@ describe('AiAgentService', () => {
       {} as any,
       {} as any,
       { get: jest.fn(() => '6500') } as any,
+      null, // MASTRA_ORCHESTRATOR
     );
   });
 

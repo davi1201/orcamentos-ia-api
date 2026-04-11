@@ -84,7 +84,7 @@ describe('AutomationService', () => {
         id: 'conv-1',
         tenantId: 'tenant-1',
         clientPhone: '554499999999',
-        tenant: { aiName: 'Bia', name: 'Clínica X', businessTypeId: null },
+        tenant: { aiName: 'Bia', name: 'Clima X', businessTypeId: null },
         messages: [{ direction: 'OUTBOUND' }],
       },
     ]);
@@ -103,7 +103,7 @@ describe('AutomationService', () => {
         id: 'conv-1',
         tenantId: 'tenant-1',
         clientPhone: '554499999999',
-        tenant: { aiName: 'Bia', name: 'Clínica X', businessTypeId: null },
+        tenant: { aiName: 'Bia', name: 'Clima X', businessTypeId: null },
         messages: [{ direction: 'OUTBOUND' }],
       },
     ]);

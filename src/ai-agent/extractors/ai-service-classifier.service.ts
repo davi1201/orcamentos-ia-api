@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ClaudeProvider } from '../llm';
+import { LlmGatewayService } from '../llm';
 
 interface ClassifiableService {
   id: string;
@@ -48,7 +48,7 @@ export class AiServiceClassifierService {
     'e',
   ]);
 
-  constructor(private llm: ClaudeProvider) {}
+  constructor(private llm: LlmGatewayService) {}
 
   async classify(
     message: string,
@@ -76,6 +76,9 @@ export class AiServiceClassifierService {
         tools: [],
         maxTokens: 50,
         temperature: 0,
+        metadata: {
+          intent: 'SERVICE_CLASSIFIER',
+        },
       });
 
       const text = response.content?.trim();
