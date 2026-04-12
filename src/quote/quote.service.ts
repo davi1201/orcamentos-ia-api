@@ -18,6 +18,7 @@ import { CreateQuoteDraftDto } from './dto/create-quote-draft.dto';
 import { ListQuoteDraftsQueryDto } from './dto/list-quote-drafts-query.dto';
 import { UpdateQuoteStatusDto } from './dto/update-quote-status.dto';
 import {
+  PaymentType,
   Prisma,
   QuoteAnswerType,
   QuoteApprovalStatus,
@@ -25,6 +26,7 @@ import {
   QuoteFieldDependencyConditionType as PrismaQuoteFieldDependencyConditionType,
   QuoteFieldValueSource,
   QuoteStatus,
+  WorkflowExecutionMode as PrismaWorkflowExecutionMode,
 } from '@prisma/client';
 import { CalculateQuoteDto } from './dto/calculate-quote.dto';
 import { QuoteCalculationService } from './quote-calculation.service';
@@ -110,6 +112,16 @@ type QuoteTemplateFieldInput = {
   }>;
 };
 
+type QuoteTemplatePhaseInput = {
+  key: string;
+  name: string;
+  purposePrompt?: string;
+  order: number;
+  allowReturn: boolean;
+  availableTools: string[];
+  exitConditions?: Record<string, unknown>;
+};
+
 type FlowStepWithOptions = {
   key: string;
   title: string;
@@ -181,6 +193,10 @@ export class QuoteService {
     const sortedSteps = [...dto.steps].sort(
       (a, b) => (a.order ?? 0) - (b.order ?? 0),
     );
+    const normalizedPhases = this.buildNormalizedTemplatePhases(
+      dto,
+      sortedSteps,
+    );
     const normalizedFields = this.buildNormalizedTemplateFields(
       dto,
       sortedSteps,
@@ -194,12 +210,42 @@ export class QuoteService {
         data: {
           tenantId,
           name: dto.name,
+          description: dto.description,
           version: dto.version ?? 1,
           isActive: dto.isActive ?? true,
+          priority: dto.priority ?? 100,
+          triggerIntents: this.sanitizeStringArray(dto.triggerIntents),
+          triggerKeywords: this.sanitizeStringArray(dto.triggerKeywords),
           entryStepKey: effectiveEntryStepKey || null,
+          entryPhaseKey:
+            String(
+              dto.entryPhaseKey || normalizedPhases[0]?.key || '',
+            ).trim() || null,
           publishedAt: dto.isActive === false ? null : new Date(),
         },
       });
+
+      const phaseKeyToId = new Map<string, string>();
+      for (
+        let phaseIndex = 0;
+        phaseIndex < normalizedPhases.length;
+        phaseIndex++
+      ) {
+        const phase = normalizedPhases[phaseIndex];
+        const createdPhase = await tx.quoteFlowPhase.create({
+          data: {
+            templateId: template.id,
+            key: phase.key,
+            name: phase.name,
+            purposePrompt: phase.purposePrompt,
+            order: phase.order ?? phaseIndex,
+            allowReturn: phase.allowReturn,
+            availableTools: phase.availableTools,
+            exitConditions: this.toJsonValue(phase.exitConditions),
+          },
+        });
+        phaseKeyToId.set(phase.key, createdPhase.id);
+      }
 
       const stepKeys = new Set(sortedSteps.map((step) => step.key));
 
@@ -214,10 +260,18 @@ export class QuoteService {
         await tx.quoteFlowStep.create({
           data: {
             templateId: template.id,
+            phaseId:
+              phaseKeyToId.get(
+                String(
+                  step.phaseKey ||
+                    this.inferDefaultPhaseKeyFromStep(step, stepIndex),
+                ).trim(),
+              ) || null,
             key: step.key,
             title: step.title,
             question: step.question,
             answerType: step.answerType ?? 'TEXT',
+            executionMode: this.normalizeExecutionMode(step.executionMode),
             isRequired: step.isRequired ?? true,
             order: step.order ?? stepIndex,
             config: this.toJsonValue(
@@ -287,9 +341,17 @@ export class QuoteService {
       where: { tenantId },
       orderBy: [{ isActive: 'desc' }, { updatedAt: 'desc' }],
       include: {
+        phases: {
+          orderBy: { order: 'asc' },
+        },
         steps: {
           orderBy: { order: 'asc' },
           include: {
+            phase: {
+              select: {
+                key: true,
+              },
+            },
             options: {
               orderBy: { order: 'asc' },
             },
@@ -1407,6 +1469,7 @@ export class QuoteService {
         clientId: true,
         conversationId: true,
         status: true,
+        totalAmount: true,
         client: {
           select: {
             phone: true,
@@ -1420,6 +1483,12 @@ export class QuoteService {
     }
 
     if (quote.status === QuoteStatus.APPROVED) {
+      await this.ensureQuotePaymentRecord(
+        tenantId,
+        quote.id,
+        Number(quote.totalAmount || 0),
+      );
+
       return {
         approval: null,
         appointment: null,
@@ -1464,6 +1533,12 @@ export class QuoteService {
       },
     });
 
+    await this.ensureQuotePaymentRecord(
+      tenantId,
+      quote.id,
+      Number(quote.totalAmount || 0),
+    );
+
     await this.prisma.quoteConversationState.updateMany({
       where: {
         tenantId,
@@ -1492,6 +1567,40 @@ export class QuoteService {
       appointment: null,
       quote: await this.findDraftById(tenantId, quoteId),
     };
+  }
+
+  private async ensureQuotePaymentRecord(
+    tenantId: string,
+    quoteDraftId: string,
+    amount: number,
+  ) {
+    const existing = await this.prisma.payment.findFirst({
+      where: {
+        tenantId,
+        quoteDraftId,
+        paymentType: PaymentType.QUOTE,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (existing) {
+      return existing;
+    }
+
+    return this.prisma.payment.create({
+      data: {
+        tenantId,
+        quoteDraftId,
+        paymentType: PaymentType.QUOTE,
+        amount,
+        status: 'PENDING',
+      },
+      select: {
+        id: true,
+      },
+    });
   }
 
   async processApprovedNotificationJob(payload: QuoteNotifyApprovedJobPayload) {
@@ -2234,9 +2343,17 @@ export class QuoteService {
     const template = await this.prisma.quoteFlowTemplate.findFirst({
       where: { id: templateId, tenantId },
       include: {
+        phases: {
+          orderBy: { order: 'asc' },
+        },
         steps: {
           orderBy: { order: 'asc' },
           include: {
+            phase: {
+              select: {
+                key: true,
+              },
+            },
             options: {
               orderBy: { order: 'asc' },
             },
@@ -2308,8 +2425,12 @@ export class QuoteService {
       );
     }
 
+    const normalizedPhases = this.buildNormalizedTemplatePhases(dto, steps);
+    const phaseKeySet = new Set(normalizedPhases.map((phase) => phase.key));
+
     const keySet = new Set<string>();
-    for (const step of steps) {
+    for (let stepIndex = 0; stepIndex < steps.length; stepIndex++) {
+      const step = steps[stepIndex];
       const key = String(step.key || '').trim();
       if (!key) {
         throw new BadRequestException('Todas as etapas precisam de uma key.');
@@ -2322,12 +2443,28 @@ export class QuoteService {
       }
 
       keySet.add(key);
+
+      const phaseKey = String(
+        step.phaseKey || this.inferDefaultPhaseKeyFromStep(step, stepIndex),
+      ).trim();
+      if (!phaseKeySet.has(phaseKey)) {
+        throw new BadRequestException(
+          `Etapa "${key}" referencia phaseKey inexistente: "${phaseKey}".`,
+        );
+      }
     }
 
     const entryStepKey = String(dto.entryStepKey || '').trim();
     if (entryStepKey && !keySet.has(entryStepKey)) {
       throw new BadRequestException(
         `entryStepKey invalido: etapa "${entryStepKey}" nao existe no template.`,
+      );
+    }
+
+    const entryPhaseKey = String(dto.entryPhaseKey || '').trim();
+    if (entryPhaseKey && !phaseKeySet.has(entryPhaseKey)) {
+      throw new BadRequestException(
+        `entryPhaseKey invalido: fase "${entryPhaseKey}" nao existe no template.`,
       );
     }
 
@@ -2455,6 +2592,205 @@ export class QuoteService {
         }
       }
     }
+  }
+
+  private buildNormalizedTemplatePhases(
+    dto: CreateQuoteFlowTemplateDto,
+    steps: Array<{
+      key: string;
+      title: string;
+      question: string;
+      answerType?: QuoteAnswerType;
+      order?: number;
+      phaseKey?: string;
+      transitions?: Array<{
+        targetStepKey: string;
+        conditionType?: QuoteFlowTransitionConditionType;
+        expectedValue?: string;
+        priority?: number;
+      }>;
+      options?: Array<{
+        value: string;
+        order?: number;
+        nextStepKey?: string;
+        metadata?: Record<string, unknown>;
+      }>;
+    }>,
+  ): QuoteTemplatePhaseInput[] {
+    if (Array.isArray(dto.phases) && dto.phases.length > 0) {
+      const normalized = dto.phases.map((phase, index) => ({
+        key: String(phase.key || '').trim(),
+        name: String(phase.name || '').trim(),
+        purposePrompt: String(phase.purposePrompt || '').trim() || undefined,
+        order: phase.order ?? index,
+        allowReturn: phase.allowReturn ?? false,
+        availableTools: this.sanitizeStringArray(phase.availableTools),
+        exitConditions: this.toJsonObject(phase.exitConditions),
+      }));
+
+      const keySet = new Set<string>();
+      for (const phase of normalized) {
+        if (!phase.key) {
+          throw new BadRequestException('Todas as fases precisam de key.');
+        }
+        if (!phase.name) {
+          throw new BadRequestException(
+            `A fase "${phase.key}" precisa de nome.`,
+          );
+        }
+        if (keySet.has(phase.key)) {
+          throw new BadRequestException(
+            `Key de fase duplicada no template: ${phase.key}`,
+          );
+        }
+        keySet.add(phase.key);
+      }
+
+      return normalized.sort((a, b) => a.order - b.order);
+    }
+
+    const fallbackMap = new Map<string, QuoteTemplatePhaseInput>();
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index];
+      const phaseKey = String(
+        step.phaseKey || this.inferDefaultPhaseKeyFromStep(step, index),
+      ).trim();
+      if (!fallbackMap.has(phaseKey)) {
+        const phase = this.buildDefaultPhaseByKey(phaseKey);
+        fallbackMap.set(phaseKey, phase);
+      }
+    }
+
+    return Array.from(fallbackMap.values()).sort((a, b) => a.order - b.order);
+  }
+
+  private buildDefaultPhaseByKey(phaseKey: string): QuoteTemplatePhaseInput {
+    if (phaseKey === 'gathering') {
+      return {
+        key: 'gathering',
+        name: 'Coleta de dados',
+        purposePrompt:
+          'Coletar dados essenciais para iniciar o atendimento do cliente.',
+        order: 1,
+        allowReturn: true,
+        availableTools: [],
+      };
+    }
+
+    if (phaseKey === 'qualifying') {
+      return {
+        key: 'qualifying',
+        name: 'Triagem',
+        purposePrompt:
+          'Qualificar a necessidade do cliente com perguntas direcionadas.',
+        order: 2,
+        allowReturn: true,
+        availableTools: [],
+      };
+    }
+
+    if (phaseKey === 'presenting') {
+      return {
+        key: 'presenting',
+        name: 'Apresentacao',
+        purposePrompt:
+          'Apresentar as melhores opcoes de servico para o cliente.',
+        order: 3,
+        allowReturn: true,
+        availableTools: [],
+      };
+    }
+
+    return {
+      key: 'booking',
+      name: 'Conclusao',
+      purposePrompt: 'Finalizar o atendimento com disponibilidade e pagamento.',
+      order: 4,
+      allowReturn: false,
+      availableTools: [],
+    };
+  }
+
+  private inferDefaultPhaseKeyFromStep(
+    step: {
+      answerType?: QuoteAnswerType;
+      key?: string;
+      title?: string;
+      question?: string;
+      order?: number;
+    },
+    stepIndex: number,
+  ): string {
+    const normalized = this.normalizeForComparison(
+      `${step.key || ''} ${step.title || ''} ${step.question || ''}`,
+    );
+
+    if (
+      /nome|cpf|documento|contato|telefone|endereco|bairro|cidade/.test(
+        normalized,
+      )
+    ) {
+      return 'gathering';
+    }
+
+    if (/triagem|sintoma|urgencia|problema|contexto/.test(normalized)) {
+      return 'qualifying';
+    }
+
+    if (/servico|categoria|profissional|preferencia|opcao/.test(normalized)) {
+      return 'presenting';
+    }
+
+    if (
+      /horario|agenda|data|pagamento|confirmacao|finalizar/.test(normalized)
+    ) {
+      return 'booking';
+    }
+
+    if ((step.order ?? stepIndex) <= 1) {
+      return 'gathering';
+    }
+
+    if ((step.order ?? stepIndex) <= 3) {
+      return 'qualifying';
+    }
+
+    if ((step.order ?? stepIndex) <= 6) {
+      return 'presenting';
+    }
+
+    return 'booking';
+  }
+
+  private normalizeExecutionMode(
+    executionMode: unknown,
+  ): PrismaWorkflowExecutionMode {
+    const normalized = String(executionMode || '')
+      .trim()
+      .toUpperCase();
+
+    if (normalized === 'DETERMINISTIC') {
+      return PrismaWorkflowExecutionMode.DETERMINISTIC;
+    }
+    if (normalized === 'LLM') {
+      return PrismaWorkflowExecutionMode.LLM;
+    }
+
+    return PrismaWorkflowExecutionMode.HYBRID;
+  }
+
+  private sanitizeStringArray(values: unknown): string[] {
+    if (!Array.isArray(values)) {
+      return [];
+    }
+
+    return Array.from(
+      new Set(
+        values
+          .map((value) => String(value || '').trim())
+          .filter((value) => value.length > 0),
+      ),
+    );
   }
 
   private normalizeFieldDependencyConditionType(

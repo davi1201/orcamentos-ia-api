@@ -49,6 +49,18 @@ export class DashboardStatsResponseDto {
   @ApiProperty()
   revenue: number;
 
+  @ApiProperty()
+  totalQuotesPeriod: number;
+
+  @ApiProperty()
+  approvedQuotesPeriod: number;
+
+  @ApiProperty()
+  quoteAmountApproved: number;
+
+  @ApiProperty()
+  quoteConversionRate: number;
+
   @ApiProperty({ type: () => [DashboardTodayAppointmentDto] })
   todayAppointments: DashboardTodayAppointmentDto[];
 

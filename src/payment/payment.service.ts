@@ -4,7 +4,10 @@ import { CreatePaymentDto } from './dto/create-payment.dto';
 import { UpdatePaymentDto } from './dto/update-payment.dto';
 import { brDayjs } from '../common/utils/date';
 import { AsaasService } from './asaas.service';
-import { GetPaymentsFilterDto } from './dto/payment-filters.dto';
+import {
+  GetPaymentsFilterDto,
+  PaymentFilterType,
+} from './dto/payment-filters.dto';
 import { PaginatedPaymentResponseDto } from './dto/payment-response.dto';
 
 @Injectable()
@@ -60,10 +63,14 @@ export class PaymentService {
     }
 
     if (filters?.type) {
-      if (filters.type === 'APPOINTMENT') {
+      if (filters.type === PaymentFilterType.APPOINTMENT) {
         where.appointmentId = { not: null };
-      } else if (filters.type === 'PACKAGE') {
+      } else if (filters.type === PaymentFilterType.PACKAGE) {
         where.clientPackageId = { not: null };
+      } else if (filters.type === PaymentFilterType.SUBSCRIPTION) {
+        where.clientSubscriptionId = { not: null };
+      } else if (filters.type === PaymentFilterType.QUOTE) {
+        where.quoteDraftId = { not: null };
       }
     }
 
@@ -98,6 +105,17 @@ export class PaymentService {
           clientPackage: {
             include: { client: true, package: true },
           },
+          clientSubscription: {
+            include: {
+              client: true,
+              plan: true,
+            },
+          },
+          quoteDraft: {
+            include: {
+              client: true,
+            },
+          },
         },
         orderBy: { createdAt: 'desc' },
         skip,
@@ -130,6 +148,17 @@ export class PaymentService {
         },
         clientPackage: {
           include: { client: true, package: true },
+        },
+        clientSubscription: {
+          include: {
+            client: true,
+            plan: true,
+          },
+        },
+        quoteDraft: {
+          include: {
+            client: true,
+          },
         },
       },
     });

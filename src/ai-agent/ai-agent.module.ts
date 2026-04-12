@@ -6,11 +6,9 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { AppointmentModule } from '../appointment/appointment.module';
 import { PaymentModule } from '../payment/payment.module';
-import { ClientPackageModule } from '../client-package/client-package.module';
-import { ClaudeProvider } from './llm';
 import { MastraProvider, LlmGatewayService } from './llm';
 import { AiPromptBuilderService } from './ai-prompt-builder.service';
-import { ClaudePromptBuilderService } from './claude-prompt-builder.service';
+import { XmlPromptBuilderService } from './xml-prompt-builder.service';
 import { AiToolExecutorService } from './ai-tool-executor.service';
 import { PipelineManagerService } from './pipeline-manager.service';
 import { IntentRouterService } from './router/intent-router.service';
@@ -32,6 +30,12 @@ import { MastraOrchestratorService } from '../mastra/mastra-orchestrator.service
 import { MastraWorkflowCompilerService } from '../mastra/mastra-workflow-compiler.service';
 import { MastraMemoryService } from '../mastra/mastra-memory.service';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  ToolRegistryService,
+  WorkflowNavigatorService,
+  WorkflowPromptComposerService,
+  WorkflowResolverService,
+} from '../workflow-engine';
 
 @Module({
   imports: [
@@ -41,18 +45,16 @@ import { PrismaService } from '../prisma/prisma.service';
     forwardRef(() => WhatsappModule),
     forwardRef(() => AppointmentModule),
     forwardRef(() => PaymentModule),
-    ClientPackageModule,
   ],
   controllers: [AiAgentController, AiUsageController],
   providers: [
     AiAgentService,
-    ClaudeProvider,
     MastraProvider,
     LlmGatewayService,
-    ClaudePromptBuilderService,
+    XmlPromptBuilderService,
     {
       provide: AiPromptBuilderService,
-      useClass: ClaudePromptBuilderService,
+      useClass: XmlPromptBuilderService,
     },
     AiToolExecutorService,
     PipelineManagerService,
@@ -67,6 +69,10 @@ import { PrismaService } from '../prisma/prisma.service';
     AiObservabilityService,
     MastraWorkflowCompilerService,
     MastraMemoryService,
+    ToolRegistryService,
+    WorkflowResolverService,
+    WorkflowNavigatorService,
+    WorkflowPromptComposerService,
     FuzzyMatcherService,
     DateParserService,
     MessageIntentExtractorService,
@@ -83,6 +89,10 @@ import { PrismaService } from '../prisma/prisma.service';
           deps[5], // prisma
           deps[6], // workflowCompiler
           deps[7], // mastraMemory
+          deps[8], // toolRegistry
+          deps[9], // workflowResolver
+          deps[10], // workflowNavigator
+          deps[11], // workflowPromptComposer
         ),
       inject: [
         ConfigService,
@@ -93,6 +103,10 @@ import { PrismaService } from '../prisma/prisma.service';
         PrismaService,
         MastraWorkflowCompilerService,
         MastraMemoryService,
+        ToolRegistryService,
+        WorkflowResolverService,
+        WorkflowNavigatorService,
+        WorkflowPromptComposerService,
       ],
     },
   ],

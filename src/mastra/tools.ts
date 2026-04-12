@@ -99,42 +99,6 @@ export function createSalesTools(bridge: BridgeFn) {
       bridge,
     ),
 
-    create_appointment: bt(
-      'create_appointment',
-      'Efetiva a criação de um agendamento. Só chame após o cliente confirmar o resumo.',
-      z.object({
-        serviceIds: z
-          .array(z.string())
-          .describe('Array de UUIDs dos serviços.'),
-        professionalId: z
-          .string()
-          .optional()
-          .describe(
-            'UUID do profissional (opcional; se omitido, o agendamento pode ficar pendente de atribuicao).',
-          ),
-        datetime: z
-          .string()
-          .describe('Data/hora ISO 8601 (ex: 2026-03-25T10:00:00-03:00).'),
-        attendeeName: z
-          .string()
-          .optional()
-          .describe(
-            'Nome da pessoa atendida (quando agendamento para terceiro).',
-          ),
-        attendeePhone: z
-          .string()
-          .optional()
-          .describe(
-            'Telefone da pessoa atendida (quando agendamento para terceiro).',
-          ),
-        paymentMethodId: z
-          .string()
-          .optional()
-          .describe('UUID da forma de pagamento escolhida.'),
-      }),
-      bridge,
-    ),
-
     set_third_party: bt(
       'set_third_party',
       'Use SOMENTE quando o cliente EXPLICITAMENTE disser que o agendamento é para OUTRA PESSOA. NUNCA use se o cliente está agendando para si mesmo.',
@@ -243,19 +207,6 @@ export function createSalesTools(bridge: BridgeFn) {
       bridge,
     ),
 
-    buy_package: bt(
-      'buy_package',
-      'Inicia a compra de um pacote para o cliente. Gera link de pagamento. Requer CPF cadastrado.',
-      z.object({
-        packageId: z
-          .string()
-          .describe(
-            'UUID do PACOTE (campo packageId retornado por list_service_packages). NÃO use serviceId.',
-          ),
-      }),
-      bridge,
-    ),
-
     select_payment_method: bt(
       'select_payment_method',
       'Registra a forma de pagamento escolhida pelo cliente.',
@@ -275,13 +226,6 @@ export function createSalesTools(bridge: BridgeFn) {
     get_client_active_packages: bt(
       'get_client_active_packages',
       'Verifica se o cliente possui pacotes ativos com sessões disponíveis.',
-      z.object({}),
-      bridge,
-    ),
-
-    check_subscription_balance: bt(
-      'check_subscription_balance',
-      'Verifica se o cliente possui assinatura ativa e retorna o saldo de sessões do mês atual por serviço.',
       z.object({}),
       bridge,
     ),
@@ -334,39 +278,6 @@ export function createManagementTools(bridge: BridgeFn) {
       bridge,
     ),
 
-    update_appointment: bt(
-      'update_appointment',
-      'Altera data/hora de um agendamento existente.',
-      z.object({
-        appointmentId: z.string().describe('UUID do agendamento.'),
-        newDatetime: z.string().describe('Nova data/hora ISO 8601.'),
-      }),
-      bridge,
-    ),
-
-    update_appointment_services: bt(
-      'update_appointment_services',
-      'Adiciona ou remove serviços de um agendamento existente.',
-      z.object({
-        appointmentId: z.string().describe('UUID do agendamento a modificar.'),
-        serviceIds: z
-          .array(z.string())
-          .describe(
-            'Lista COMPLETA de UUIDs dos serviços que o agendamento deve ter.',
-          ),
-      }),
-      bridge,
-    ),
-
-    confirm_appointment: bt(
-      'confirm_appointment',
-      'Confirma um agendamento existente (muda status de SCHEDULED para CONFIRMED).',
-      z.object({
-        appointmentId: z.string().describe('UUID do agendamento a confirmar.'),
-      }),
-      bridge,
-    ),
-
     get_client_appointments: bt(
       'get_client_appointments',
       'Busca os agendamentos do cliente. Retorna agendamentos futuros com código, serviço, profissional, data e status.',
@@ -415,76 +326,7 @@ export function createFaqTools(bridge: BridgeFn) {
 // ─── Admin Tools ────────────────────────────────────────────────────────────
 
 export function createAdminTools(bridge: BridgeFn) {
-  return {
-    admin_list_appointments: bt(
-      'admin_list_appointments',
-      'Lista agendamentos do profissional. Padrão: futuros.',
-      z.object({
-        status: z.string().optional().describe('"upcoming" (padrão) ou "all".'),
-        date: z.string().optional().describe('Filtrar por data (YYYY-MM-DD).'),
-      }),
-      bridge,
-    ),
-
-    admin_cancel_appointment: bt(
-      'admin_cancel_appointment',
-      'Cancela um agendamento do profissional. Cliente será notificado via WhatsApp.',
-      z.object({
-        appointmentId: z.string().describe('ID do agendamento a cancelar.'),
-        reason: z.string().describe('Motivo do cancelamento (OBRIGATÓRIO).'),
-      }),
-      bridge,
-    ),
-
-    admin_reschedule_appointment: bt(
-      'admin_reschedule_appointment',
-      'Reagenda um agendamento do profissional para novo horário.',
-      z.object({
-        appointmentId: z.string().describe('ID do agendamento a reagendar.'),
-        newDatetime: z.string().describe('Novo horário em ISO 8601.'),
-      }),
-      bridge,
-    ),
-
-    admin_block_schedule: bt(
-      'admin_block_schedule',
-      'Bloqueia um período na agenda do profissional.',
-      z.object({
-        startAt: z.string().describe('Início do bloqueio em ISO 8601.'),
-        endAt: z.string().describe('Fim do bloqueio em ISO 8601.'),
-        reason: z
-          .string()
-          .optional()
-          .describe('Motivo do bloqueio (ex: "Reunião", "Folga").'),
-      }),
-      bridge,
-    ),
-
-    admin_list_schedule_blocks: bt(
-      'admin_list_schedule_blocks',
-      'Lista os bloqueios de agenda do profissional.',
-      z.object({
-        startDate: z
-          .string()
-          .optional()
-          .describe('Data inicial YYYY-MM-DD. Padrão: hoje.'),
-        endDate: z
-          .string()
-          .optional()
-          .describe('Data final YYYY-MM-DD. Padrão: 30 dias.'),
-      }),
-      bridge,
-    ),
-
-    admin_remove_schedule_block: bt(
-      'admin_remove_schedule_block',
-      'Remove um bloqueio de agenda do profissional.',
-      z.object({
-        blockId: z.string().describe('ID do bloqueio a remover.'),
-      }),
-      bridge,
-    ),
-  };
+  return {};
 }
 
 // ─── Shared Tools ───────────────────────────────────────────────────────────

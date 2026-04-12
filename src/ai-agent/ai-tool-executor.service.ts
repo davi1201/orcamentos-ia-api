@@ -16,6 +16,21 @@ import {
 import { PipelineState } from '@prisma/client';
 import { brDayjs } from '../common/utils/date';
 
+const DEPRECATED_LEGACY_TOOLS = new Set([
+  'create_appointment',
+  'confirm_appointment',
+  'update_appointment',
+  'update_appointment_services',
+  'buy_package',
+  'check_subscription_balance',
+  'admin_list_appointments',
+  'admin_cancel_appointment',
+  'admin_reschedule_appointment',
+  'admin_block_schedule',
+  'admin_list_schedule_blocks',
+  'admin_remove_schedule_block',
+]);
+
 @Injectable()
 export class AiToolExecutorService {
   private readonly logger = new Logger(AiToolExecutorService.name);
@@ -109,50 +124,6 @@ export class AiToolExecutorService {
               },
             },
             required: ['serviceId', 'date'],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'create_appointment',
-          description:
-            'Efetiva a criação de um agendamento. Só chame após o cliente confirmar o resumo.',
-          parameters: {
-            type: 'object',
-            properties: {
-              serviceIds: {
-                type: 'array',
-                items: { type: 'string' },
-                description: 'Array de UUIDs dos serviços.',
-              },
-              professionalId: {
-                type: 'string',
-                description:
-                  'UUID do profissional (opcional; se omitido, o agendamento pode ficar pendente de atribuicao).',
-              },
-              datetime: {
-                type: 'string',
-                description:
-                  'Data/hora ISO 8601 (ex: 2026-03-25T10:00:00-03:00).',
-              },
-              attendeeName: {
-                type: 'string',
-                description:
-                  'Nome da pessoa que será atendida (quando o agendamento for para terceiro).',
-              },
-              attendeePhone: {
-                type: 'string',
-                description:
-                  'Telefone da pessoa que será atendida (quando o agendamento for para terceiro).',
-              },
-              paymentMethodId: {
-                type: 'string',
-                description:
-                  'UUID da forma de pagamento escolhida pelo cliente (retornado por select_payment_method).',
-              },
-            },
-            required: ['serviceIds', 'datetime'],
           },
         },
       },
@@ -320,69 +291,6 @@ export class AiToolExecutorService {
       {
         type: 'function',
         function: {
-          name: 'update_appointment',
-          description: 'Altera data/hora de um agendamento existente.',
-          parameters: {
-            type: 'object',
-            properties: {
-              appointmentId: {
-                type: 'string',
-                description: 'UUID do agendamento.',
-              },
-              newDatetime: {
-                type: 'string',
-                description: 'Nova data/hora ISO 8601.',
-              },
-            },
-            required: ['appointmentId', 'newDatetime'],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'update_appointment_services',
-          description:
-            'Adiciona ou remove serviços de um agendamento existente. Valida conflitos de horário automaticamente.',
-          parameters: {
-            type: 'object',
-            properties: {
-              appointmentId: {
-                type: 'string',
-                description: 'UUID do agendamento a modificar.',
-              },
-              serviceIds: {
-                type: 'array',
-                items: { type: 'string' },
-                description:
-                  'Lista COMPLETA de UUIDs dos serviços que o agendamento deve ter após a alteração. Ex: para remover um serviço, envie a lista sem ele.',
-              },
-            },
-            required: ['appointmentId', 'serviceIds'],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'confirm_appointment',
-          description:
-            'Confirma um agendamento existente (muda status de SCHEDULED para CONFIRMED). Use quando o cliente confirmar presença.',
-          parameters: {
-            type: 'object',
-            properties: {
-              appointmentId: {
-                type: 'string',
-                description: 'UUID do agendamento a confirmar.',
-              },
-            },
-            required: ['appointmentId'],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
           name: 'get_business_hours',
           description: 'Consulta horários de funcionamento do estabelecimento.',
           parameters: {
@@ -534,38 +442,6 @@ export class AiToolExecutorService {
       {
         type: 'function',
         function: {
-          name: 'check_subscription_balance',
-          description:
-            'Verifica se o cliente possui assinatura ativa e retorna o saldo de sessões do mês atual por serviço.',
-          parameters: {
-            type: 'object',
-            properties: {},
-            required: [],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'buy_package',
-          description:
-            'Inicia a compra de um pacote para o cliente. Gera link de pagamento no Asaas. Requer que o cliente já tenha CPF cadastrado.',
-          parameters: {
-            type: 'object',
-            properties: {
-              packageId: {
-                type: 'string',
-                description:
-                  'UUID do PACOTE (campo "packageId" retornado por list_service_packages). ⚠️ NÃO use o serviceId — use o packageId.',
-              },
-            },
-            required: ['packageId'],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
           name: 'select_payment_method',
           description:
             'Registra a forma de pagamento escolhida pelo cliente. Use após o cliente informar como deseja pagar.',
@@ -642,142 +518,7 @@ export class AiToolExecutorService {
   }
 
   public getAdminToolDefinitions(): any[] {
-    return [
-      {
-        type: 'function',
-        function: {
-          name: 'admin_list_appointments',
-          description:
-            'Lista agendamentos do profissional. Por padrão retorna futuros (SCHEDULED/CONFIRMED). Use status "all" para ver todos.',
-          parameters: {
-            type: 'object',
-            properties: {
-              status: {
-                type: 'string',
-                description: '"upcoming" (padrão) ou "all".',
-              },
-              date: {
-                type: 'string',
-                description:
-                  'Filtrar por data específica (YYYY-MM-DD). Se omitido, retorna todos os futuros.',
-              },
-            },
-            required: [],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'admin_cancel_appointment',
-          description:
-            'Cancela um agendamento do profissional. Requer o appointmentId e o motivo. O cliente será notificado via WhatsApp automaticamente.',
-          parameters: {
-            type: 'object',
-            properties: {
-              appointmentId: {
-                type: 'string',
-                description: 'ID do agendamento a cancelar.',
-              },
-              reason: {
-                type: 'string',
-                description:
-                  'Motivo do cancelamento (OBRIGATÓRIO). Pergunte ao profissional antes de cancelar.',
-              },
-            },
-            required: ['appointmentId', 'reason'],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'admin_reschedule_appointment',
-          description:
-            'Reagenda um agendamento do profissional para novo horário.',
-          parameters: {
-            type: 'object',
-            properties: {
-              appointmentId: {
-                type: 'string',
-                description: 'ID do agendamento a reagendar.',
-              },
-              newDatetime: {
-                type: 'string',
-                description:
-                  'Novo horário no formato ISO 8601 (ex: 2026-04-01T14:00:00).',
-              },
-            },
-            required: ['appointmentId', 'newDatetime'],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'admin_block_schedule',
-          description:
-            'Bloqueia um período na agenda do profissional. Nenhum agendamento poderá ser feito nesse período.',
-          parameters: {
-            type: 'object',
-            properties: {
-              startAt: {
-                type: 'string',
-                description: 'Início do bloqueio em ISO 8601.',
-              },
-              endAt: {
-                type: 'string',
-                description: 'Fim do bloqueio em ISO 8601.',
-              },
-              reason: {
-                type: 'string',
-                description: 'Motivo do bloqueio (ex: "Reunião", "Folga").',
-              },
-            },
-            required: ['startAt', 'endAt'],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'admin_list_schedule_blocks',
-          description: 'Lista os bloqueios de agenda do profissional.',
-          parameters: {
-            type: 'object',
-            properties: {
-              startDate: {
-                type: 'string',
-                description: 'Data inicial (YYYY-MM-DD). Padrão: hoje.',
-              },
-              endDate: {
-                type: 'string',
-                description:
-                  'Data final (YYYY-MM-DD). Padrão: 30 dias à frente.',
-              },
-            },
-            required: [],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'admin_remove_schedule_block',
-          description: 'Remove um bloqueio de agenda do profissional.',
-          parameters: {
-            type: 'object',
-            properties: {
-              blockId: {
-                type: 'string',
-                description: 'ID do bloqueio a remover.',
-              },
-            },
-            required: ['blockId'],
-          },
-        },
-      },
-    ];
+    return [];
   }
 
   public async execute(
@@ -821,6 +562,14 @@ export class AiToolExecutorService {
     toolName: string,
     args: any,
   ): Promise<string> {
+    if (DEPRECATED_LEGACY_TOOLS.has(toolName)) {
+      return JSON.stringify({
+        error: 'TOOL_DEPRECATED',
+        message:
+          'Esta ferramenta foi descontinuada no fluxo de orçamento e não está mais disponível.',
+      });
+    }
+
     switch (toolName) {
       case 'save_custom_answer': {
         const qId = args.questionId;
@@ -1319,6 +1068,7 @@ export class AiToolExecutorService {
               await this.prisma.payment.create({
                 data: {
                   tenantId,
+                  paymentType: 'APPOINTMENT',
                   appointmentId: appt.id,
                   methodId: paymentMethodId,
                   amount: totalAmount,

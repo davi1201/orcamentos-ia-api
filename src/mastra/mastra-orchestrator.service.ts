@@ -22,6 +22,13 @@ import {
   MastraWorkflowCompilerService,
 } from './mastra-workflow-compiler.service';
 import { MastraMemoryService } from './mastra-memory.service';
+import {
+  CompiledWorkflowTemplate,
+  ToolRegistryService,
+  WorkflowNavigatorService,
+  WorkflowPromptComposerService,
+  WorkflowResolverService,
+} from '../workflow-engine';
 
 type QuoteSnapshot = {
   templateId: string | null;
@@ -43,8 +50,10 @@ type DeterministicQuoteTurnResult = {
 
 type QuoteExecutionPolicy = {
   currentStepKey: string | null;
+  currentPhaseKey: string | null;
   inferredStage: string | null;
   inferredTools: string[];
+  executionMode: 'DETERMINISTIC' | 'LLM' | 'HYBRID';
   allowedToolNames: string[];
   requiresLlmTurn: boolean;
 };
@@ -90,6 +99,10 @@ export class MastraOrchestratorService {
     private readonly prisma: PrismaService,
     private readonly workflowCompiler: MastraWorkflowCompilerService,
     private readonly mastraMemory: MastraMemoryService,
+    private readonly toolRegistry: ToolRegistryService,
+    private readonly workflowResolver: WorkflowResolverService,
+    private readonly workflowNavigator: WorkflowNavigatorService,
+    private readonly workflowPromptComposer: WorkflowPromptComposerService,
   ) {}
 
   async process(
@@ -106,16 +119,39 @@ export class MastraOrchestratorService {
       hasUpcoming,
     } = context;
 
+    const messages = history
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        content: m.content || '',
+      }));
+
+    const latestUserMessage =
+      [...messages]
+        .reverse()
+        .find((m) => m.role === 'user')
+        ?.content?.trim() || '';
+
     const workflow =
       await this.workflowCompiler.compileTenantWorkflow(tenantId);
+
+    const workflowSelection = this.workflowResolver.resolve({
+      intent,
+      latestUserMessage,
+      currentWorkflowId: state?.activeWorkflowId || state?.quoteTemplateId,
+      workflows: workflow.workflows,
+    });
+
+    const activeWorkflow =
+      workflowSelection.workflow || (workflow.quoteTemplate as any) || null;
 
     const quoteExecutionPolicy =
       intent === IntentType.NEW_SALES
         ? await this.resolveQuoteExecutionPolicy(
             tenantId,
             clientPhone,
-            state?.quoteTemplateId,
-            workflow,
+            activeWorkflow?.id || state?.quoteTemplateId,
+            activeWorkflow,
           )
         : null;
 
@@ -130,20 +166,8 @@ export class MastraOrchestratorService {
       context,
       workflow,
       quoteExecutionPolicy,
+      activeWorkflow,
     );
-
-    const messages = history
-      .filter((m) => m.role === 'user' || m.role === 'assistant')
-      .map((m) => ({
-        role: m.role as 'user' | 'assistant',
-        content: m.content || '',
-      }));
-
-    const latestUserMessage =
-      [...messages]
-        .reverse()
-        .find((m) => m.role === 'user')
-        ?.content?.trim() || '';
 
     const bridge = createBridge(this.toolExecutor, tenantId, clientPhone);
     const quoteTools =
@@ -151,7 +175,7 @@ export class MastraOrchestratorService {
         ? this.buildQuoteTools(
             tenantId,
             clientPhone,
-            state?.quoteTemplateId,
+            activeWorkflow?.id || state?.quoteTemplateId,
             latestUserMessage,
           )
         : {};
@@ -181,7 +205,7 @@ export class MastraOrchestratorService {
         tenantId,
         clientPhone,
         latestUserMessage,
-        state?.quoteTemplateId,
+        activeWorkflow?.id || state?.quoteTemplateId,
       );
 
       if (deterministicQuoteResult) {
@@ -197,6 +221,7 @@ export class MastraOrchestratorService {
             tenantConfig,
             clientData,
             deterministicQuoteResult.quoteSnapshot,
+            activeWorkflow,
           ),
           toolCallsMade: deterministicQuoteResult.toolCallsMade,
           usage: this.buildZeroUsage(),
@@ -244,11 +269,11 @@ export class MastraOrchestratorService {
       const quoteSnapshot = await this.getQuoteWorkflowStatus(
         tenantId,
         clientPhone,
-        state?.quoteTemplateId,
+        activeWorkflow?.id || state?.quoteTemplateId,
       );
 
-      const currentStep = workflow.quoteTemplate
-        ? this.resolveCurrentQuoteStep(workflow.quoteTemplate, quoteSnapshot)
+      const currentStep = activeWorkflow
+        ? this.resolveCurrentQuoteStep(activeWorkflow, quoteSnapshot)
         : null;
       const shouldBlockResponseByApproval =
         this.isApprovalGateStatus(quoteSnapshot.status) &&
@@ -267,6 +292,7 @@ export class MastraOrchestratorService {
           tenantConfig,
           clientData,
           quoteSnapshot,
+          activeWorkflow,
         ),
         toolCallsMade,
         usage,
@@ -280,7 +306,7 @@ export class MastraOrchestratorService {
         const quoteSnapshot = await this.getQuoteWorkflowStatus(
           tenantId,
           clientPhone,
-          state?.quoteTemplateId,
+          activeWorkflow?.id || state?.quoteTemplateId,
         );
 
         return {
@@ -291,6 +317,7 @@ export class MastraOrchestratorService {
             tenantConfig,
             clientData,
             quoteSnapshot,
+            activeWorkflow,
           ),
           toolCallsMade,
           usage: this.buildZeroUsage(),
@@ -604,23 +631,49 @@ export class MastraOrchestratorService {
     tenantConfig: any,
     clientData: any,
     quoteSnapshot: QuoteSnapshot,
+    activeWorkflow?: CompiledWorkflowTemplate | null,
   ) {
     const mutableState = {
       ...(state || {}),
     };
-    const profile = this.profileResolver.resolve(tenantConfig);
-    const evaluatedStage = this.pipelineManager.evaluate(
-      tenantConfig?.aiConfig,
-      clientData,
-      mutableState,
-      (mutableState.pipelineState || 'GATHERING') as any,
-      tenantConfig,
-      profile,
+
+    const phaseContext = this.workflowNavigator.resolvePhaseContext(
+      activeWorkflow || null,
+      {
+        templateId: quoteSnapshot.templateId,
+        currentStepKey: quoteSnapshot.currentStepKey,
+        currentStepOrder: quoteSnapshot.currentStepOrder,
+        status: quoteSnapshot.status,
+      },
     );
+
+    const workflowEngineEnabled =
+      (this.config.get<string>('WORKFLOW_ENGINE_ENABLED') || 'true') !==
+      'false';
+
+    const fallbackStage = phaseContext.currentPhase
+      ? this.workflowNavigator.resolveLegacyPipelineState(
+          phaseContext.currentPhase.key,
+        )
+      : mutableState.pipelineState || 'GATHERING';
+
+    const profile = this.profileResolver.resolve(tenantConfig);
+    const evaluatedStage = workflowEngineEnabled
+      ? fallbackStage
+      : this.pipelineManager.evaluate(
+          tenantConfig?.aiConfig,
+          clientData,
+          mutableState,
+          (mutableState.pipelineState || 'GATHERING') as any,
+          tenantConfig,
+          profile,
+        );
 
     return {
       ...mutableState,
       pipelineState: evaluatedStage,
+      activeWorkflowId: activeWorkflow?.id || quoteSnapshot.templateId,
+      workflowPhaseKey: phaseContext.currentPhase?.key || null,
       quoteTemplateId: quoteSnapshot.templateId,
       quoteDraftId: quoteSnapshot.quoteDraftId,
       quoteStepKey: quoteSnapshot.currentStepKey,
@@ -670,21 +723,15 @@ export class MastraOrchestratorService {
     tenantId: string,
     clientPhone: string,
     preferredTemplateId: string | undefined,
-    workflow: CompiledTenantWorkflow,
+    activeWorkflow: CompiledWorkflowTemplate | null,
   ): Promise<QuoteExecutionPolicy> {
-    const baseTools = [
-      'quote_get_workflow_status',
-      'quote_answer_step',
-      'quote_reset_workflow',
-      'request_human',
-      'close_conversation',
-    ];
-
-    if (!workflow.quoteTemplate?.steps?.length) {
+    if (!activeWorkflow?.steps?.length) {
       return {
         currentStepKey: null,
+        currentPhaseKey: null,
         inferredStage: null,
         inferredTools: [],
+        executionMode: 'DETERMINISTIC',
         allowedToolNames: [],
         requiresLlmTurn: false,
       };
@@ -697,33 +744,52 @@ export class MastraOrchestratorService {
     );
 
     const currentStep = snapshot.currentStepKey
-      ? workflow.quoteTemplate.steps.find(
+      ? activeWorkflow.steps.find(
           (step) => step.key === snapshot.currentStepKey,
         )
-      : workflow.quoteTemplate.steps.find(
+      : activeWorkflow.steps.find(
           (step) => step.order === snapshot.currentStepOrder,
         ) ||
-        workflow.quoteTemplate.steps[0] ||
+        activeWorkflow.steps[0] ||
         null;
 
+    const currentPhase = currentStep
+      ? activeWorkflow.phases.find(
+          (phase) => phase.key === currentStep.phaseKey,
+        )
+      : null;
+
+    const executionMode = this.workflowNavigator.resolveExecutionMode(
+      currentStep || null,
+    );
     const inferredTools = currentStep?.suggestedTools || [];
-    const requiresLlmTurn = inferredTools.length > 0;
+    const requiresLlmTurn = executionMode === 'LLM';
+
+    const allowedToolNames = this.toolRegistry.composeWorkflowAllowedTools({
+      intent: IntentType.NEW_SALES,
+      phaseTools: currentPhase?.availableTools || [],
+      stepTools: inferredTools,
+    });
 
     if (!requiresLlmTurn) {
       return {
         currentStepKey: currentStep?.key || snapshot.currentStepKey || null,
+        currentPhaseKey: currentPhase?.key || currentStep?.phaseKey || null,
         inferredStage: currentStep?.inferredStage || null,
         inferredTools,
-        allowedToolNames: [],
+        executionMode,
+        allowedToolNames,
         requiresLlmTurn: false,
       };
     }
 
     return {
       currentStepKey: currentStep?.key || snapshot.currentStepKey || null,
+      currentPhaseKey: currentPhase?.key || currentStep?.phaseKey || null,
       inferredStage: currentStep?.inferredStage || null,
       inferredTools,
-      allowedToolNames: Array.from(new Set([...baseTools, ...inferredTools])),
+      executionMode,
+      allowedToolNames,
       requiresLlmTurn: true,
     };
   }
@@ -740,6 +806,8 @@ export class MastraOrchestratorService {
     lines.push(
       `Step atual: ${quoteExecutionPolicy.currentStepKey || 'desconhecido'} (${quoteExecutionPolicy.inferredStage || 'GENERIC'})`,
     );
+    lines.push(`Fase atual: ${quoteExecutionPolicy.currentPhaseKey || 'n/a'}`);
+    lines.push(`Modo de execução: ${quoteExecutionPolicy.executionMode}`);
     lines.push(
       `Ferramentas disponibilizadas automaticamente para esta etapa: ${quoteExecutionPolicy.allowedToolNames.join(', ')}`,
     );
@@ -761,6 +829,7 @@ export class MastraOrchestratorService {
     context: MachineContext,
     workflow: CompiledTenantWorkflow,
     quoteExecutionPolicy?: QuoteExecutionPolicy | null,
+    activeWorkflow?: CompiledWorkflowTemplate | null,
   ): Promise<string> {
     let basePrompt = '';
 
@@ -771,12 +840,17 @@ export class MastraOrchestratorService {
           state?.selectedServiceIds,
         );
         const profCount = availProfs.length || 1;
+        const stageForPrompt = quoteExecutionPolicy?.currentPhaseKey
+          ? this.workflowNavigator.resolveLegacyPipelineState(
+              quoteExecutionPolicy.currentPhaseKey,
+            )
+          : state?.pipelineState || 'GATHERING';
         basePrompt = await this.promptBuilder.buildSystemPrompt(
           tenantId,
           clientPhone,
           state,
           clientData,
-          state?.pipelineState || 'GATHERING',
+          stageForPrompt as any,
           profCount,
           availProfs,
         );
@@ -873,12 +947,17 @@ export class MastraOrchestratorService {
 
     const workflowPrompt = this.workflowCompiler.buildWorkflowPrompt(workflow);
     const policyPrompt = this.buildQuoteToolPolicyPrompt(quoteExecutionPolicy);
+    const promptWithWorkflowContext = policyPrompt
+      ? `${basePrompt}\n\n${workflowPrompt}\n\n${policyPrompt}`
+      : `${basePrompt}\n\n${workflowPrompt}`;
 
-    if (!policyPrompt) {
-      return `${basePrompt}\n\n${workflowPrompt}`;
-    }
-
-    return `${basePrompt}\n\n${workflowPrompt}\n\n${policyPrompt}`;
+    return this.workflowPromptComposer.compose({
+      basePrompt: promptWithWorkflowContext,
+      activeWorkflow: activeWorkflow || null,
+      activePhaseKey: quoteExecutionPolicy?.currentPhaseKey,
+      allowedTools: quoteExecutionPolicy?.allowedToolNames,
+      inferredTools: quoteExecutionPolicy?.inferredTools,
+    });
   }
 
   private buildQuoteTools(

@@ -15,7 +15,7 @@ interface ClassificationResult {
  * Fallback de classificação via IA quando o fuzzy matcher não encontra
  * match com confidence suficiente (< 0.60).
  *
- * Usa prompt mínimo (~200 tokens) com Claude Haiku para classificar
+ * Usa prompt mínimo (~200 tokens) com o modelo ativo no gateway para classificar
  * qual serviço o cliente está pedindo.
  */
 @Injectable()

@@ -15,10 +15,29 @@ export enum PaymentStatus {
   FAILED = 'FAILED',
 }
 
+export enum PaymentType {
+  APPOINTMENT = 'APPOINTMENT',
+  PACKAGE = 'PACKAGE',
+  SUBSCRIPTION = 'SUBSCRIPTION',
+  QUOTE = 'QUOTE',
+}
+
 export class CreatePaymentDto {
   @IsOptional()
   @IsString()
   appointmentId?: string;
+
+  @IsOptional()
+  @IsString()
+  clientPackageId?: string;
+
+  @IsOptional()
+  @IsString()
+  clientSubscriptionId?: string;
+
+  @IsOptional()
+  @IsString()
+  quoteDraftId?: string;
 
   @IsNumber()
   @Min(0)
@@ -32,6 +51,10 @@ export class CreatePaymentDto {
   @IsOptional()
   @IsEnum(PaymentStatus)
   status?: PaymentStatus;
+
+  @IsOptional()
+  @IsEnum(PaymentType)
+  paymentType?: PaymentType;
 
   @IsOptional()
   @IsString()

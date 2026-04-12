@@ -52,17 +52,25 @@ variable "clerk_webhook_secret" {
   type      = string
   sensitive = true
 }
-variable "claude_api_key" {
-  type      = string
-  sensitive = true
-}
-variable "claude_model" {
-  type    = string
-  default = "claude-haiku-4-5-20251001"
-}
 variable "openai_api_key" {
   type      = string
   sensitive = true
+}
+variable "mastra_api_key" {
+  type      = string
+  sensitive = true
+}
+variable "mastra_gateway_url" {
+  type    = string
+  default = "https://gateway-api.mastra.ai/v1/chat/completions"
+}
+variable "mastra_model" {
+  type    = string
+  default = "gemini-2.5-flash"
+}
+variable "workflow_engine_enabled" {
+  type    = string
+  default = "true"
 }
 variable "evolution_api_key" {
   type      = string
@@ -214,9 +222,11 @@ resource "railway_variable_collection" "api" {
     { name = "CLERK_PUBLISHABLE_KEY", value = var.clerk_publishable_key },
     { name = "CLERK_WEBHOOK_SECRET", value = var.clerk_webhook_secret },
     # AI
-    { name = "CLAUDE_API_KEY", value = var.claude_api_key },
-    { name = "CLAUDE_MODEL", value = var.claude_model },
     { name = "OPENAI_API_KEY", value = var.openai_api_key },
+    { name = "MASTRA_API_KEY", value = var.mastra_api_key },
+    { name = "MASTRA_GATEWAY_URL", value = var.mastra_gateway_url },
+    { name = "MASTRA_MODEL", value = var.mastra_model },
+    { name = "WORKFLOW_ENGINE_ENABLED", value = var.workflow_engine_enabled },
     # Evolution
     { name = "EVOLUTION_API_URL", value = "http://$${{Evolution-API.RAILWAY_PRIVATE_DOMAIN}}:8080" },
     { name = "EVOLUTION_API_KEY", value = var.evolution_api_key },

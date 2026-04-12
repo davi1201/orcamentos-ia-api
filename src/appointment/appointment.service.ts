@@ -617,6 +617,7 @@ export class AppointmentService {
       this.prisma.payment.create({
         data: {
           tenantId,
+          paymentType: 'APPOINTMENT',
           appointmentId: id,
           methodId,
           amount: totalPrice,

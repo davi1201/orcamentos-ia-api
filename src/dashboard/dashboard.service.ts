@@ -26,6 +26,9 @@ export class DashboardService {
       totalAppointmentsDay,
       totalClients,
       revenue,
+      totalQuotesPeriod,
+      approvedQuotesPeriod,
+      approvedQuoteAmount,
       todayAppointments,
       topServices,
       professionalsStats,
@@ -54,7 +57,34 @@ export class DashboardService {
         _sum: { amount: true },
       }),
 
-      // 4. Lista de atendimentos do dia (resumo)
+      // 4. Total de orçamentos no período
+      this.prisma.quoteDraft.count({
+        where: {
+          tenantId,
+          createdAt: { gte: startOfPeriod, lte: endOfPeriod },
+        },
+      }),
+
+      // 5. Orçamentos aprovados no período
+      this.prisma.quoteDraft.count({
+        where: {
+          tenantId,
+          status: 'APPROVED',
+          approvedAt: { gte: startOfPeriod, lte: endOfPeriod },
+        },
+      }),
+
+      // 6. Soma de valor de orçamentos aprovados no período
+      this.prisma.quoteDraft.aggregate({
+        where: {
+          tenantId,
+          status: 'APPROVED',
+          approvedAt: { gte: startOfPeriod, lte: endOfPeriod },
+        },
+        _sum: { totalAmount: true },
+      }),
+
+      // 7. Lista de atendimentos do dia (resumo)
       this.prisma.appointment.findMany({
         where: {
           tenantId,
@@ -69,7 +99,7 @@ export class DashboardService {
         orderBy: { startAt: 'asc' },
       }),
 
-      // 5. Top 5 serviços (baseado em agendamentos concluídos ou ativos do mês)
+      // 8. Top 5 serviços (baseado em agendamentos concluídos ou ativos do mês)
       this.prisma.appointmentService.groupBy({
         by: ['serviceId'],
         where: {
@@ -87,7 +117,7 @@ export class DashboardService {
         take: 5,
       }),
 
-      // 6. Atendimentos por profissional
+      // 9. Atendimentos por profissional
       this.prisma.appointment.groupBy({
         by: ['professionalId'],
         where: {
@@ -137,6 +167,15 @@ export class DashboardService {
       totalAppointmentsDay,
       totalClients,
       revenue: Number(revenue._sum.amount || 0),
+      totalQuotesPeriod,
+      approvedQuotesPeriod,
+      quoteAmountApproved: Number(approvedQuoteAmount._sum.totalAmount || 0),
+      quoteConversionRate:
+        totalQuotesPeriod > 0
+          ? Number(
+              ((approvedQuotesPeriod / totalQuotesPeriod) * 100).toFixed(2),
+            )
+          : 0,
       todayAppointments: todayAppointments.map((a) => ({
         id: a.id,
         time: brDayjs(a.startAt).format('HH:mm'),

@@ -1,4 +1,4 @@
-import { QuoteAnswerType } from '@prisma/client';
+import { QuoteAnswerType, WorkflowExecutionMode } from '@prisma/client';
 import {
   IsArray,
   IsBoolean,
@@ -106,6 +106,14 @@ export class CreateQuoteFlowStepDto {
   answerType?: QuoteAnswerType;
 
   @IsOptional()
+  @IsEnum(WorkflowExecutionMode)
+  executionMode?: WorkflowExecutionMode;
+
+  @IsOptional()
+  @IsString()
+  phaseKey?: string;
+
+  @IsOptional()
   @IsBoolean()
   isRequired?: boolean;
 
@@ -182,10 +190,46 @@ export class CreateQuoteFlowFieldDto {
   dependencies?: CreateQuoteFlowFieldDependencyDto[];
 }
 
+export class CreateQuoteFlowPhaseDto {
+  @IsString()
+  @IsNotEmpty()
+  key!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  name!: string;
+
+  @IsOptional()
+  @IsString()
+  purposePrompt?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  order?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  allowReturn?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  availableTools?: string[];
+
+  @IsOptional()
+  @IsObject()
+  exitConditions?: Record<string, unknown>;
+}
+
 export class CreateQuoteFlowTemplateDto {
   @IsString()
   @IsNotEmpty()
   name!: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
 
   @IsOptional()
   @IsInt()
@@ -197,8 +241,33 @@ export class CreateQuoteFlowTemplateDto {
   isActive?: boolean;
 
   @IsOptional()
+  @IsInt()
+  @Min(0)
+  priority?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  triggerIntents?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  triggerKeywords?: string[];
+
+  @IsOptional()
   @IsString()
   entryStepKey?: string;
+
+  @IsOptional()
+  @IsString()
+  entryPhaseKey?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CreateQuoteFlowPhaseDto)
+  phases?: CreateQuoteFlowPhaseDto[];
 
   @IsArray()
   @ValidateNested({ each: true })

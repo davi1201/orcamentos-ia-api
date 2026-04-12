@@ -13,7 +13,6 @@ import { WhatsappModule } from './whatsapp/whatsapp.module';
 import { AiAgentModule } from './ai-agent/ai-agent.module';
 import { AutomationModule } from './automation/automation.module';
 import { ConversationModule } from './conversation/conversation.module';
-import { CampaignModule } from './campaign/campaign.module';
 import { PaymentModule } from './payment/payment.module';
 import { ClerkModule } from './clerk/clerk.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -24,16 +23,12 @@ import { RedisModule } from './redis/redis.module';
 
 import { ChatModule } from './chat/chat.module';
 import { ServicePackageModule } from './service-package/service-package.module';
-import { ClientPackageModule } from './client-package/client-package.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { BusinessInfoModule } from './business-info/business-info.module';
 import { GoogleCalendarModule } from './google-calendar/google-calendar.module';
 import { ServiceCategoryModule } from './service-category/service-category.module';
 import { CommissionModule } from './commission/commission.module';
-import { SubscriptionPlanModule } from './subscription-plan/subscription-plan.module';
-import { ClientSubscriptionModule } from './client-subscription/client-subscription.module';
 import { TenantFaqInfoModule } from './tenant-faq-info/tenant-faq-info.module';
-import { PublicBookingModule } from './public-booking/public-booking.module';
 import { QuoteModule } from './quote/quote.module';
 
 @Module({
@@ -48,7 +43,6 @@ import { QuoteModule } from './quote/quote.module';
     ServiceModule,
     AppointmentModule,
     ServicePackageModule,
-    ClientPackageModule,
     DashboardModule,
     BusinessInfoModule,
     GoogleCalendarModule,
@@ -65,16 +59,12 @@ import { QuoteModule } from './quote/quote.module';
     AiAgentModule,
     AutomationModule,
     ConversationModule,
-    CampaignModule,
     PaymentModule,
     PrismaModule,
     ClerkModule,
     ChatModule,
     CommissionModule,
-    SubscriptionPlanModule,
-    ClientSubscriptionModule,
     TenantFaqInfoModule,
-    PublicBookingModule,
     QuoteModule,
   ],
   controllers: [AppController],

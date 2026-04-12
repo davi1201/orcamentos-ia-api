@@ -10,10 +10,7 @@ import { WhatsappMessageOrchestratorService } from './whatsapp-message-orchestra
 @Module({
   imports: [PrismaModule, ChatModule, forwardRef(() => AiAgentModule)],
   controllers: [WhatsappWebhookController, WhatsappController],
-  providers: [
-    WhatsappService,
-    WhatsappMessageOrchestratorService,
-  ],
+  providers: [WhatsappService, WhatsappMessageOrchestratorService],
   exports: [WhatsappService],
 })
 export class WhatsappModule {}

@@ -636,8 +636,11 @@ model Campaign {
 model Payment {
   id              String         @id @default(uuid())
   tenantId        String
+  paymentType     PaymentType    @default(APPOINTMENT)
   appointmentId   String?
   clientPackageId String?
+  clientSubscriptionId String?
+  quoteDraftId    String?
   methodId        String?
   amount          Decimal        @db.Decimal(10, 2)
   status          PaymentStatus  @default(PENDING)
@@ -648,9 +651,14 @@ model Payment {
   netAmount       Decimal?       @db.Decimal(10, 2)
   appointment     Appointment?   @relation(fields: [appointmentId], references: [id])
   clientPackage   ClientPackage? @relation(fields: [clientPackageId], references: [id])
+  clientSubscription ClientSubscription? @relation(fields: [clientSubscriptionId], references: [id])
+  quoteDraft      QuoteDraft?    @relation(fields: [quoteDraftId], references: [id])
   paymentMethod   PaymentMethod? @relation(fields: [methodId], references: [id])
   tenant          Tenant         @relation(fields: [tenantId], references: [id])
 
+  @@index([paymentType])
+  @@index([quoteDraftId])
+  @@index([clientSubscriptionId])
   @@map("payments")
 }
 
@@ -805,6 +813,13 @@ enum PaymentStatus {
   FAILED
 }
 
+enum PaymentType {
+  APPOINTMENT
+  PACKAGE
+  SUBSCRIPTION
+  QUOTE
+}
+
 enum MessageDirection {
   INBOUND
   OUTBOUND
@@ -940,6 +955,7 @@ model ClientSubscription {
   plan                  SubscriptionPlan     @relation(fields: [planId], references: [id])
   usage                 SubscriptionUsage[]
   payments              SubscriptionPayment[]
+  paymentRecords        Payment[]
 
   @@map("client_subscriptions")
 }
@@ -1088,42 +1104,72 @@ model FaqQuestionSuggestion {
 }
 
 model QuoteFlowTemplate {
-  id          String          @id @default(uuid())
-  tenantId    String
-  name        String
-  version     Int             @default(1)
-  isActive    Boolean         @default(true)
-  entryStepKey String?
-  publishedAt DateTime?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  steps       QuoteFlowStep[]
-  fields      QuoteFlowField[]
-  drafts      QuoteDraft[]
+  id                 String                  @id @default(uuid())
+  tenantId           String
+  name               String
+  description        String?                 @db.Text
+  version            Int                     @default(1)
+  isActive           Boolean                 @default(true)
+  priority           Int                     @default(100)
+  triggerIntents     String[]                @default([])
+  triggerKeywords    String[]                @default([])
+  entryStepKey       String?
+  entryPhaseKey      String?
+  publishedAt        DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  tenant             Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  phases             QuoteFlowPhase[]
+  steps              QuoteFlowStep[]
+  fields             QuoteFlowField[]
+  drafts             QuoteDraft[]
   conversationStates QuoteConversationState[]
 
   @@index([tenantId, isActive])
   @@map("quote_flow_templates")
 }
 
-model QuoteFlowStep {
-  id          String            @id @default(uuid())
-  templateId  String
-  key         String
-  title       String
-  question    String            @db.Text
-  answerType  QuoteAnswerType   @default(TEXT)
-  isRequired  Boolean           @default(true)
-  order       Int               @default(0)
-  config      Json?
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  template    QuoteFlowTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
-  options     QuoteFlowStepOption[]
+model QuoteFlowPhase {
+  id              String            @id @default(uuid())
+  templateId      String
+  key             String
+  name            String
+  purposePrompt   String?           @db.Text
+  order           Int               @default(0)
+  allowReturn     Boolean           @default(false)
+  availableTools  String[]          @default([])
+  exitConditions  Json?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  template        QuoteFlowTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  steps           QuoteFlowStep[]
 
   @@unique([templateId, key])
   @@index([templateId, order])
+  @@map("quote_flow_phases")
+}
+
+model QuoteFlowStep {
+  id            String                @id @default(uuid())
+  templateId    String
+  phaseId       String?
+  key           String
+  title         String
+  question      String                @db.Text
+  answerType    QuoteAnswerType       @default(TEXT)
+  executionMode WorkflowExecutionMode @default(HYBRID)
+  isRequired    Boolean               @default(true)
+  order         Int                   @default(0)
+  config        Json?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  template      QuoteFlowTemplate     @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  phase         QuoteFlowPhase?       @relation(fields: [phaseId], references: [id], onDelete: SetNull)
+  options       QuoteFlowStepOption[]
+
+  @@unique([templateId, key])
+  @@index([templateId, order])
+  @@index([phaseId])
   @@map("quote_flow_steps")
 }
 
@@ -1241,6 +1287,7 @@ model QuoteDraft {
   attachments        QuoteAttachment[]
   pdfDocuments       QuotePdfDocument[]
   conversationStates QuoteConversationState[]
+  payments           Payment[]
 
   @@index([tenantId, status])
   @@index([clientId, status])
@@ -1412,6 +1459,12 @@ enum QuoteAnswerType {
   BOOLEAN
   LOCATION
   MEDIA
+}
+
+enum WorkflowExecutionMode {
+  DETERMINISTIC
+  LLM
+  HYBRID
 }
 
 enum QuoteRuleScope {

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BusinessProfile } from './types/agent.types';
 import { IntentType } from './types/orchestrator.types';
 import { IntentRouterService } from './router/intent-router.service';
@@ -23,6 +24,7 @@ export class AiTurnReducerService {
   constructor(
     private readonly intentRouter: IntentRouterService,
     private readonly pipelineManager: PipelineManagerService,
+    private readonly config: ConfigService,
   ) {}
 
   async reduceIntent(input: ReduceInput): Promise<ReduceOutput> {
@@ -46,6 +48,14 @@ export class AiTurnReducerService {
     machineState: any,
     intent: IntentType,
   ): { machineState: any; corrected: boolean; validatedStage?: string } {
+    const workflowEngineEnabled =
+      (this.config.get<string>('WORKFLOW_ENGINE_ENABLED') || 'true') !==
+      'false';
+
+    if (workflowEngineEnabled && machineState?.workflowPhaseKey) {
+      return { machineState: machineState || {}, corrected: false };
+    }
+
     if (!machineState?.pipelineState) {
       return { machineState: machineState || {}, corrected: false };
     }

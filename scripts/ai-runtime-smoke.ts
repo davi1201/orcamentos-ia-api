@@ -40,16 +40,20 @@ function run(): void {
   );
   assert(
     booking.includes('get_available_slots') &&
-      booking.includes('create_appointment'),
-    'BOOKING sem fluxo mínimo de agendamento',
+      booking.includes('select_payment_method'),
+    'BOOKING sem fluxo mínimo de disponibilidade + pagamento',
   );
   assert(
-    booking.includes('check_subscription_balance'),
-    'BOOKING sem check_subscription_balance',
+    !booking.includes('create_appointment'),
+    'BOOKING ainda expõe create_appointment (legado)',
   );
   assert(
-    presenting.includes('check_subscription_balance'),
-    'PRESENTING sem check_subscription_balance',
+    !booking.includes('check_subscription_balance'),
+    'BOOKING ainda expõe check_subscription_balance (legado)',
+  );
+  assert(
+    !presenting.includes('check_subscription_balance'),
+    'PRESENTING ainda expõe check_subscription_balance (legado)',
   );
 
   console.log('[ai-runtime-smoke] OK');

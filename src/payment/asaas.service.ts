@@ -207,6 +207,7 @@ export class AsaasService {
         this.prisma.payment.create({
           data: {
             tenantId,
+            paymentType: 'PACKAGE',
             clientPackageId: clientPackage.id,
             amount: pkg.price,
             status: 'PENDING',

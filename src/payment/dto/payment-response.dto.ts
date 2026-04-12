@@ -1,4 +1,4 @@
-import { PaymentStatus } from '@prisma/client';
+import { PaymentStatus, PaymentType } from '@prisma/client';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaginationMetaDto } from '../../common/dto/pagination.dto';
 
@@ -15,6 +15,9 @@ export class PaymentResponseDto {
   @ApiProperty({ enum: PaymentStatus })
   status: PaymentStatus;
 
+  @ApiProperty({ enum: PaymentType })
+  paymentType: PaymentType;
+
   @ApiPropertyOptional({ type: String, nullable: true })
   methodId: string | null;
 
@@ -29,6 +32,12 @@ export class PaymentResponseDto {
 
   @ApiPropertyOptional({ type: String, nullable: true })
   clientPackageId: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  clientSubscriptionId: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  quoteDraftId: string | null;
 
   @ApiProperty()
   tenantId: string;

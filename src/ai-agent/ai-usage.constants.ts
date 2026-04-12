@@ -1,5 +1,5 @@
 // Pricing per million tokens (MTok) in USD
-// Source: https://docs.anthropic.com/en/docs/about-claude/models
+// Source: provider pricing table used by the current Mastra model.
 export const AI_PRICING: Record<
   string,
   {
@@ -9,7 +9,7 @@ export const AI_PRICING: Record<
     cacheReadPerMTok: number;
   }
 > = {
-  'claude-haiku-4-5-20251001': {
+  'gemini-2.5-flash': {
     inputPerMTok: 1.0,
     outputPerMTok: 5.0,
     cacheWritePerMTok: 1.25,
@@ -17,7 +17,7 @@ export const AI_PRICING: Record<
   },
 };
 
-const DEFAULT_PRICING = AI_PRICING['claude-haiku-4-5-20251001'];
+const DEFAULT_PRICING = AI_PRICING['gemini-2.5-flash'];
 
 export function estimateCostUsd(
   model: string,

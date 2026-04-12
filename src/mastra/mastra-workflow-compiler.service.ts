@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  CompiledWorkflowField,
+  CompiledWorkflowPhase,
+  CompiledWorkflowStep,
+  CompiledWorkflowTemplate,
+} from '../workflow-engine';
+import { resolveSalesStageToolNames } from '../workflow-engine/tool-registry.service';
 
 export type CompiledAiQuestion = {
   id: string;
@@ -9,51 +16,24 @@ export type CompiledAiQuestion = {
   type: string;
 };
 
-export type CompiledQuoteStep = {
-  key: string;
-  title: string;
-  question: string;
-  order: number;
-  answerType: string;
-  isRequired: boolean;
-  nextStepKey: string | null;
-  transitions: Array<{
-    targetStepKey: string;
-    conditionType: string;
-    expectedValue?: string;
-    priority: number;
-  }>;
-  inferredStage: string;
-  suggestedTools: string[];
-  options: Array<{
-    label: string;
-    value: string;
-    nextStepKey: string | null;
-  }>;
-};
-export type CompiledQuoteField = {
-  key: string;
-  label: string;
-  answerType: string;
-  isRequired: boolean;
-  order: number;
-  sourceStepKey: string | null;
-  dependencies: Array<{
-    dependsOnFieldKey: string;
-    conditionType: string;
-    expectedValue?: string;
-  }>;
-};
+export type CompiledQuoteStep = CompiledWorkflowStep;
+export type CompiledQuoteField = CompiledWorkflowField;
 
 export type CompiledTenantWorkflow = {
   tenantId: string;
   activePipelineStages: string[];
   aiQuestions: CompiledAiQuestion[];
+  workflows: CompiledWorkflowTemplate[];
   quoteTemplate: {
     id: string;
     name: string;
     version: number;
     entryStepKey: string | null;
+    entryPhaseKey: string | null;
+    priority: number;
+    triggerIntents: string[];
+    triggerKeywords: string[];
+    phases: CompiledWorkflowPhase[];
     steps: CompiledQuoteStep[];
     fields: CompiledQuoteField[];
   } | null;
@@ -66,7 +46,7 @@ export class MastraWorkflowCompilerService {
   async compileTenantWorkflow(
     tenantId: string,
   ): Promise<CompiledTenantWorkflow> {
-    const [tenant, quoteTemplate] = await Promise.all([
+    const [tenant, quoteTemplates] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
         include: {
@@ -84,16 +64,24 @@ export class MastraWorkflowCompilerService {
           },
         },
       }),
-      this.prisma.quoteFlowTemplate.findFirst({
+      this.prisma.quoteFlowTemplate.findMany({
         where: {
           tenantId,
           isActive: true,
         },
         orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
         include: {
+          phases: {
+            orderBy: { order: 'asc' },
+          },
           steps: {
             orderBy: { order: 'asc' },
             include: {
+              phase: {
+                select: {
+                  key: true,
+                },
+              },
               options: {
                 orderBy: { order: 'asc' },
               },
@@ -125,61 +113,321 @@ export class MastraWorkflowCompilerService {
         type: String(question.type),
       })) || [];
 
+    const workflows = quoteTemplates.map((template, index) =>
+      this.compileTemplate(template as any, index),
+    );
+    const primaryWorkflow = workflows[0] || null;
+
     return {
       tenantId,
       activePipelineStages,
       aiQuestions,
-      quoteTemplate: quoteTemplate
+      workflows,
+      quoteTemplate: primaryWorkflow
         ? {
-            id: quoteTemplate.id,
-            name: quoteTemplate.name,
-            version: quoteTemplate.version,
-            entryStepKey: quoteTemplate.entryStepKey,
-            steps: quoteTemplate.steps.map((step) => {
-              const policy = this.inferStepPolicy(step);
-              const transitions = this.resolveStepTransitions(step);
-              const defaultTransition = transitions.find(
-                (transition) => transition.conditionType === 'ALWAYS',
-              );
-
-              return {
-                key: step.key,
-                title: step.title,
-                question: step.question,
-                order: step.order,
-                answerType: String(step.answerType),
-                isRequired: !!step.isRequired,
-                nextStepKey:
-                  defaultTransition?.targetStepKey ||
-                  this.extractNextStepKey(step.config),
-                transitions,
-                inferredStage: policy.inferredStage,
-                suggestedTools: policy.suggestedTools,
-                options: step.options.map((option) => ({
-                  label: option.label,
-                  value: option.value,
-                  nextStepKey: this.extractNextStepKey(option.metadata),
-                })),
-              };
-            }),
-            fields: quoteTemplate.fields.map((field) => ({
-              key: field.key,
-              label: field.label,
-              answerType: String(field.answerType),
-              isRequired: !!field.isRequired,
-              order: field.order,
-              sourceStepKey: field.sourceStepKey,
-              dependencies: (field.dependencies || []).map((dependency) => ({
-                dependsOnFieldKey: dependency.dependsOnFieldKey,
-                conditionType: String(dependency.conditionType),
-                ...(dependency.expectedValue
-                  ? { expectedValue: dependency.expectedValue }
-                  : {}),
-              })),
-            })),
+            id: primaryWorkflow.id,
+            name: primaryWorkflow.name,
+            version: primaryWorkflow.version,
+            entryStepKey: primaryWorkflow.entryStepKey,
+            entryPhaseKey: primaryWorkflow.entryPhaseKey,
+            priority: primaryWorkflow.priority,
+            triggerIntents: primaryWorkflow.triggerIntents,
+            triggerKeywords: primaryWorkflow.triggerKeywords,
+            phases: primaryWorkflow.phases,
+            steps: primaryWorkflow.steps,
+            fields: primaryWorkflow.fields,
           }
         : null,
     };
+  }
+
+  private compileTemplate(
+    template: any,
+    index: number,
+  ): CompiledWorkflowTemplate {
+    const steps: CompiledWorkflowStep[] = (template.steps || []).map(
+      (step: any) => {
+        const policy = this.inferStepPolicy(step);
+        const transitions = this.resolveStepTransitions(step);
+        const defaultTransition = transitions.find(
+          (transition) => transition.conditionType === 'ALWAYS',
+        );
+
+        return {
+          key: step.key,
+          title: step.title,
+          question: step.question,
+          order: step.order,
+          answerType: String(step.answerType),
+          isRequired: !!step.isRequired,
+          nextStepKey:
+            defaultTransition?.targetStepKey ||
+            this.extractNextStepKey(step.config),
+          transitions,
+          inferredStage: policy.inferredStage,
+          suggestedTools: policy.suggestedTools,
+          options: (step.options || []).map((option: any) => ({
+            label: option.label,
+            value: option.value,
+            nextStepKey: this.extractNextStepKey(option.metadata),
+          })),
+          executionMode:
+            this.normalizeExecutionMode(step.executionMode) ||
+            this.inferExecutionMode(step, policy.suggestedTools),
+          phaseKey: step.phase?.key || this.inferPhaseKey(policy.inferredStage),
+        };
+      },
+    );
+
+    const phases =
+      Array.isArray(template.phases) && template.phases.length > 0
+        ? this.compileDbPhases(template.phases, steps)
+        : this.buildPhasesFromSteps(steps);
+
+    const fields: CompiledWorkflowField[] = (template.fields || []).map(
+      (field: any) => ({
+        key: field.key,
+        label: field.label,
+        answerType: String(field.answerType),
+        isRequired: !!field.isRequired,
+        order: field.order,
+        sourceStepKey: field.sourceStepKey,
+        dependencies: (field.dependencies || []).map((dependency: any) => ({
+          dependsOnFieldKey: dependency.dependsOnFieldKey,
+          conditionType: String(dependency.conditionType),
+          ...(dependency.expectedValue
+            ? { expectedValue: dependency.expectedValue }
+            : {}),
+        })),
+      }),
+    );
+
+    const triggerKeywords = this.inferTriggerKeywords(template, steps);
+
+    return {
+      id: template.id,
+      name: template.name,
+      version: template.version,
+      entryStepKey: template.entryStepKey || steps[0]?.key || null,
+      entryPhaseKey: template.entryPhaseKey || phases[0]?.key || null,
+      priority: Number.isFinite(Number(template.priority))
+        ? Number(template.priority)
+        : 100 + index,
+      triggerIntents:
+        Array.isArray(template.triggerIntents) && template.triggerIntents.length
+          ? template.triggerIntents
+          : ['NEW_SALES'],
+      triggerKeywords:
+        Array.isArray(template.triggerKeywords) &&
+        template.triggerKeywords.length
+          ? template.triggerKeywords
+          : triggerKeywords,
+      phases,
+      steps,
+      fields,
+    };
+  }
+
+  private compileDbPhases(
+    dbPhases: any[],
+    steps: CompiledWorkflowStep[],
+  ): CompiledWorkflowPhase[] {
+    return dbPhases.map((phase) => {
+      const availableTools = new Set<string>(phase.availableTools || []);
+      for (const step of steps.filter(
+        (candidate) => candidate.phaseKey === phase.key,
+      )) {
+        for (const tool of step.suggestedTools || []) {
+          availableTools.add(tool);
+        }
+      }
+
+      return {
+        key: phase.key,
+        name: phase.name,
+        order: phase.order,
+        purposePrompt: phase.purposePrompt,
+        availableTools: Array.from(availableTools),
+        allowReturn: !!phase.allowReturn,
+        exitConditions:
+          phase.exitConditions && typeof phase.exitConditions === 'object'
+            ? (phase.exitConditions as Record<string, unknown>)
+            : null,
+      };
+    });
+  }
+
+  private buildPhasesFromSteps(
+    steps: CompiledWorkflowStep[],
+  ): CompiledWorkflowPhase[] {
+    const phaseMap = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        order: number;
+        purposePrompt: string;
+        availableTools: Set<string>;
+      }
+    >();
+
+    for (const step of steps) {
+      const phase = this.getPhaseDefinition(step.phaseKey);
+      const current = phaseMap.get(phase.key) || {
+        ...phase,
+        availableTools: new Set<string>(),
+      };
+
+      for (const tool of resolveSalesStageToolNames(
+        this.phaseKeyToLegacyStage(phase.key),
+      )) {
+        current.availableTools.add(tool);
+      }
+
+      for (const tool of step.suggestedTools || []) {
+        current.availableTools.add(tool);
+      }
+
+      phaseMap.set(phase.key, current);
+    }
+
+    return Array.from(phaseMap.values())
+      .sort((a, b) => a.order - b.order)
+      .map((phase) => ({
+        key: phase.key,
+        name: phase.name,
+        order: phase.order,
+        purposePrompt: phase.purposePrompt,
+        availableTools: Array.from(phase.availableTools),
+        allowReturn: phase.key !== 'booking',
+      }));
+  }
+
+  private getPhaseDefinition(phaseKey: string): {
+    key: string;
+    name: string;
+    order: number;
+    purposePrompt: string;
+  } {
+    switch (phaseKey) {
+      case 'gathering':
+        return {
+          key: 'gathering',
+          name: 'Coleta de dados',
+          order: 1,
+          purposePrompt:
+            'Coletar dados basicos do cliente para iniciar o atendimento.',
+        };
+      case 'qualifying':
+        return {
+          key: 'qualifying',
+          name: 'Triagem',
+          order: 2,
+          purposePrompt:
+            'Entender necessidade do cliente com perguntas de qualificação.',
+        };
+      case 'presenting':
+        return {
+          key: 'presenting',
+          name: 'Apresentacao de solucao',
+          order: 3,
+          purposePrompt:
+            'Apresentar servicos e orientar o cliente para a melhor opcao.',
+        };
+      default:
+        return {
+          key: 'booking',
+          name: 'Conclusao',
+          order: 4,
+          purposePrompt:
+            'Concluir atendimento com disponibilidade, pagamento e fechamento.',
+        };
+    }
+  }
+
+  private phaseKeyToLegacyStage(phaseKey: string): string {
+    switch (phaseKey) {
+      case 'gathering':
+        return 'GATHERING';
+      case 'qualifying':
+        return 'QUALIFYING';
+      case 'presenting':
+        return 'PRESENTING';
+      default:
+        return 'BOOKING';
+    }
+  }
+
+  private inferPhaseKey(inferredStage: string): string {
+    switch (inferredStage) {
+      case 'CLIENT_DATA':
+        return 'gathering';
+      case 'QUALIFICATION':
+        return 'qualifying';
+      case 'SERVICE_DISCOVERY':
+      case 'PROFESSIONAL_SELECTION':
+      case 'FAQ':
+        return 'presenting';
+      default:
+        return 'booking';
+    }
+  }
+
+  private inferExecutionMode(step: any, inferredTools: string[]) {
+    const answerType = String(step?.answerType || 'TEXT').toUpperCase();
+    if (!inferredTools.length) {
+      if (
+        answerType === 'CHOICE' ||
+        answerType === 'MULTI_CHOICE' ||
+        answerType === 'BOOLEAN' ||
+        answerType === 'NUMBER'
+      ) {
+        return 'DETERMINISTIC' as const;
+      }
+      return 'HYBRID' as const;
+    }
+
+    return 'LLM' as const;
+  }
+
+  private normalizeExecutionMode(value: unknown) {
+    const normalized = String(value || '').toUpperCase();
+    if (
+      normalized === 'DETERMINISTIC' ||
+      normalized === 'LLM' ||
+      normalized === 'HYBRID'
+    ) {
+      return normalized as 'DETERMINISTIC' | 'LLM' | 'HYBRID';
+    }
+
+    return null;
+  }
+
+  private inferTriggerKeywords(
+    template: { name?: string | null },
+    steps: CompiledWorkflowStep[],
+  ): string[] {
+    const keywords = new Set<string>();
+
+    const templateName = this.normalizeText(String(template.name || ''));
+    for (const token of templateName.split(' ').filter(Boolean)) {
+      if (token.length >= 4) {
+        keywords.add(token);
+      }
+    }
+
+    for (const step of steps.slice(0, 4)) {
+      const normalized = this.normalizeText(
+        `${step.title} ${step.question} ${step.options.map((option) => option.label).join(' ')}`,
+      );
+      for (const token of normalized.split(' ').filter(Boolean)) {
+        if (token.length >= 5) {
+          keywords.add(token);
+        }
+      }
+    }
+
+    return Array.from(keywords).slice(0, 20);
   }
 
   buildWorkflowPrompt(workflow: CompiledTenantWorkflow): string {
@@ -202,14 +450,31 @@ export class MastraWorkflowCompilerService {
       lines.push('Nao existem perguntas de triagem customizadas ativas.');
     }
 
+    if (workflow.workflows.length > 0) {
+      lines.push(
+        `Workflows ativos para este tenant: ${workflow.workflows.map((item) => `${item.name}(p:${item.priority})`).join(' | ')}`,
+      );
+    }
+
     if (workflow.quoteTemplate) {
       lines.push(
         `Template de orcamento ativo: ${workflow.quoteTemplate.name} (v${workflow.quoteTemplate.version})`,
+      );
+      lines.push(
+        `Fase de entrada configurada: ${workflow.quoteTemplate.entryPhaseKey || 'gathering'}`,
       );
       if (workflow.quoteTemplate.entryStepKey) {
         lines.push(
           `Etapa de entrada configurada: ${workflow.quoteTemplate.entryStepKey}`,
         );
+      }
+      if (workflow.quoteTemplate.phases.length > 0) {
+        lines.push('Fases do workflow ativo:');
+        workflow.quoteTemplate.phases.forEach((phase) => {
+          lines.push(
+            `- [${phase.order}] ${phase.name} (${phase.key}) | tools: ${phase.availableTools.join(', ') || 'nenhuma'}`,
+          );
+        });
       }
       lines.push(
         'Use as ferramentas de quote para navegar pelos passos de orcamento.',
@@ -226,6 +491,8 @@ export class MastraWorkflowCompilerService {
         lines.push(
           `  * Ferramentas inferidas automaticamente: ${step.suggestedTools.length > 0 ? step.suggestedTools.join(', ') : 'nenhuma'}`,
         );
+        lines.push(`  * Modo de execucao: ${step.executionMode}`);
+        lines.push(`  * Fase: ${step.phaseKey}`);
 
         if (step.options.length > 0) {
           step.options.forEach((option) => {
@@ -415,8 +682,6 @@ export class MastraWorkflowCompilerService {
     if (isPackage) {
       tools.add('list_service_packages');
       tools.add('get_client_active_packages');
-      tools.add('check_subscription_balance');
-      tools.add('buy_package');
     }
 
     if (isUrgent) {
@@ -430,10 +695,6 @@ export class MastraWorkflowCompilerService {
     if (isFaq) {
       tools.add('get_business_hours');
       tools.add('get_tenant_faq_info');
-    }
-
-    if (isBookingConfirmation) {
-      tools.add('create_appointment');
     }
 
     const inferredStage = isBookingConfirmation

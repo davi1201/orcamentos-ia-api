@@ -1,4 +1,4 @@
-// src/ai-agent/claude-prompt-builder.service.ts
+// src/ai-agent/xml-prompt-builder.service.ts
 import { Injectable } from '@nestjs/common';
 import { PipelineState } from '@prisma/client';
 import { brDayjs } from '../common/utils/date';
@@ -30,16 +30,16 @@ import {
 } from './prompt-sections';
 
 /**
- * Prompt builder otimizado para Claude (Anthropic).
+ * Prompt builder enxuto com estrutura XML para o runtime atual.
  *
  * Diferenças em relação ao builder padrão:
  * - Seções em XML tags nativas (sem conversão ===)
- * - Instruções ~50 % mais curtas — Claude segue instruções concisas com alta fidelidade
+ * - Instruções mais concisas para reduzir verbosidade
  * - Regras consolidadas em uma única seção <rules>
- * - Redução drástica de exemplos e templates verbosos
+ * - Redução de exemplos e templates verbosos
  */
 @Injectable()
-export class ClaudePromptBuilderService extends AiPromptBuilderService {
+export class XmlPromptBuilderService extends AiPromptBuilderService {
   private readonly leanPrompt = process.env.AI_LEAN_PROMPT !== 'false';
 
   // ─── helpers ───────────────────────────────────────────────────────────────

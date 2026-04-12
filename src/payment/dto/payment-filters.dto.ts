@@ -1,6 +1,13 @@
 import { IsOptional, IsString, IsEnum } from 'class-validator';
 import { PaginationParamsDto } from '../../common/dto/pagination.dto';
 
+export enum PaymentFilterType {
+  APPOINTMENT = 'APPOINTMENT',
+  PACKAGE = 'PACKAGE',
+  SUBSCRIPTION = 'SUBSCRIPTION',
+  QUOTE = 'QUOTE',
+}
+
 export class GetPaymentsFilterDto extends PaginationParamsDto {
   @IsOptional()
   @IsString()
@@ -19,8 +26,8 @@ export class GetPaymentsFilterDto extends PaginationParamsDto {
   methodId?: string;
 
   @IsOptional()
-  @IsEnum(['APPOINTMENT', 'PACKAGE'])
-  type?: 'APPOINTMENT' | 'PACKAGE';
+  @IsEnum(PaymentFilterType)
+  type?: PaymentFilterType;
 }
 
 export class GetPaymentSummaryFilterDto {

@@ -194,6 +194,20 @@ export class AsaasWebhookController {
       },
     });
 
+    await this.prisma.payment.updateMany({
+      where: {
+        tenantId: subscription.tenantId,
+        clientSubscriptionId: subscription.id,
+        paymentType: 'SUBSCRIPTION',
+        status: 'PENDING',
+      },
+      data: {
+        status: 'PAID',
+        paidAt: new Date(),
+        gatewayId: payment.id,
+      },
+    });
+
     // Ensure subscription status is ACTIVE
     if (subscription.status !== 'ACTIVE') {
       await this.prisma.clientSubscription.update({
@@ -219,6 +233,15 @@ export class AsaasWebhookController {
           status: 'PENDING',
           billingPeriodStart: subscription.nextBillingDate ?? new Date(),
           billingPeriodEnd: nextBilling.toDate(),
+        },
+      }),
+      this.prisma.payment.create({
+        data: {
+          tenantId: subscription.tenantId,
+          paymentType: 'SUBSCRIPTION',
+          clientSubscriptionId: subscription.id,
+          amount: subscription.plan.price,
+          status: 'PENDING',
         },
       }),
     ]);
