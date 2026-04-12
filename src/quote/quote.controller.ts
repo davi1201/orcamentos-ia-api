@@ -21,6 +21,8 @@ import { CalculateQuoteDto } from './dto/calculate-quote.dto';
 import { AdvanceQuoteConversationDto } from './dto/advance-quote-conversation.dto';
 import { GenerateQuotePdfDto } from './dto/generate-quote-pdf.dto';
 import { ApproveQuoteDto } from './dto/approve-quote.dto';
+import { ScheduleQuoteDraftDto } from './dto/schedule-quote-draft.dto';
+import { ListServiceVariantsQueryDto } from './dto/list-service-variants-query.dto';
 
 @ApiTags('Pré-orçamentos')
 @ApiBearerAuth()
@@ -42,6 +44,24 @@ export class QuoteController {
     return this.quoteService.listFlowTemplates(tenantId);
   }
 
+  @Post('flows/:id/validate')
+  async validateFlowTemplate(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+  ) {
+    return this.quoteService.validateFlowTemplate(tenantId, id);
+  }
+
+  @Post('flows/presets/hvac/apply')
+  async applyHvacPreset(@CurrentTenant() tenantId: string) {
+    return this.quoteService.applyHvacPreset(tenantId);
+  }
+
+  @Post('flows/presets/installation/apply')
+  async applyInstallationPreset(@CurrentTenant() tenantId: string) {
+    return this.quoteService.applyInstallationPreset(tenantId);
+  }
+
   @Post('price-rules')
   async upsertPriceRule(
     @CurrentTenant() tenantId: string,
@@ -55,6 +75,19 @@ export class QuoteController {
     return this.quoteService.listPriceRules(tenantId);
   }
 
+  @Get('service-variants')
+  async listServiceVariants(
+    @CurrentTenant() tenantId: string,
+    @Query() query: ListServiceVariantsQueryDto,
+  ) {
+    return this.quoteService.listServiceVariants(tenantId, query.serviceId);
+  }
+
+  @Get('rollout/status')
+  async getRolloutStatus(@CurrentTenant() tenantId: string) {
+    return this.quoteService.getRolloutStatus(tenantId);
+  }
+
   @Post('drafts')
   async createDraft(
     @CurrentTenant() tenantId: string,
@@ -64,8 +97,8 @@ export class QuoteController {
   }
 
   @Post('drafts/calculate')
-  calculate(@Body() dto: CalculateQuoteDto) {
-    return this.quoteService.calculate(dto);
+  calculate(@CurrentTenant() tenantId: string, @Body() dto: CalculateQuoteDto) {
+    return this.quoteService.calculate(tenantId, dto);
   }
 
   @Get('drafts')
@@ -101,6 +134,14 @@ export class QuoteController {
     return this.quoteService.advanceConversation(tenantId, dto);
   }
 
+  @Post('conversations/advance')
+  async advanceConversationV2(
+    @CurrentTenant() tenantId: string,
+    @Body() dto: AdvanceQuoteConversationDto,
+  ) {
+    return this.quoteService.advanceConversation(tenantId, dto);
+  }
+
   @Post('drafts/:id/pdf')
   async generatePdf(
     @CurrentTenant() tenantId: string,
@@ -117,5 +158,41 @@ export class QuoteController {
     @Body() dto: ApproveQuoteDto,
   ) {
     return this.quoteService.approveDraft(tenantId, id, dto);
+  }
+
+  @Post('drafts/:id/approve/tenant')
+  async approveDraftByTenant(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: ApproveQuoteDto,
+  ) {
+    return this.quoteService.approveDraftByTenant(tenantId, id, dto);
+  }
+
+  @Post('drafts/:id/sent')
+  async markDraftAsSentToCustomer(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: ApproveQuoteDto,
+  ) {
+    return this.quoteService.markDraftAsSentToCustomer(tenantId, id, dto);
+  }
+
+  @Post('drafts/:id/approve/customer')
+  async approveDraftByCustomer(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: ApproveQuoteDto,
+  ) {
+    return this.quoteService.approveDraftByCustomer(tenantId, id, dto);
+  }
+
+  @Post('drafts/:id/schedule')
+  async scheduleApprovedDraft(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: ScheduleQuoteDraftDto,
+  ) {
+    return this.quoteService.scheduleApprovedDraft(tenantId, id, dto);
   }
 }

@@ -2,7 +2,7 @@
 import { Injectable } from '@nestjs/common';
 import { PipelineState } from '@prisma/client';
 import { BusinessProfile } from './types/agent.types';
-import { IntentType } from './machines/machine.interface';
+import { IntentType } from './types/orchestrator.types';
 import { extractFirstTimeAnswer } from './utils/first-time-answer.util';
 
 @Injectable()

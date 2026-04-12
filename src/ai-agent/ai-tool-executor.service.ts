@@ -128,7 +128,8 @@ export class AiToolExecutorService {
               },
               professionalId: {
                 type: 'string',
-                description: 'UUID do profissional.',
+                description:
+                  'UUID do profissional (opcional; se omitido, o agendamento pode ficar pendente de atribuicao).',
               },
               datetime: {
                 type: 'string',
@@ -151,7 +152,7 @@ export class AiToolExecutorService {
                   'UUID da forma de pagamento escolhida pelo cliente (retornado por select_payment_method).',
               },
             },
-            required: ['serviceIds', 'professionalId', 'datetime'],
+            required: ['serviceIds', 'datetime'],
           },
         },
       },
@@ -1176,11 +1177,16 @@ export class AiToolExecutorService {
           });
         }
 
-        // Validate professionalId
-        if (args.professionalId) {
+        let resolvedProfessionalId: string | undefined =
+          typeof args.professionalId === 'string' && args.professionalId.trim()
+            ? args.professionalId.trim()
+            : undefined;
+
+        // Validate professionalId when explicitly provided
+        if (resolvedProfessionalId) {
           const prof = await this.prisma.professional.findFirst({
             where: {
-              id: args.professionalId,
+              id: resolvedProfessionalId,
               tenantId: tenantId,
               isActive: true,
               deletedAt: null,
@@ -1216,7 +1222,7 @@ export class AiToolExecutorService {
               await this.appointmentService.calculateAvailableSlots(
                 tenantId,
                 resolvedServiceIds,
-                args.professionalId,
+                resolvedProfessionalId,
                 args.datetime.split('T')[0], // extract date portion
                 undefined,
               );
@@ -1227,6 +1233,10 @@ export class AiToolExecutorService {
                 const slotTime = new Date(slot.datetime).getTime();
                 return Math.abs(slotTime - requestedTime) < 60000; // 1 min tolerance
               });
+
+              if (!resolvedProfessionalId && matchingSlot?.professionalId) {
+                resolvedProfessionalId = matchingSlot.professionalId;
+              }
 
               if (!matchingSlot) {
                 this.logger.warn(
@@ -1259,10 +1269,13 @@ export class AiToolExecutorService {
 
         const createData: any = {
           clientId: client.id,
-          professionalId: args.professionalId,
           serviceIds: resolvedServiceIds,
           startAt: args.datetime,
         };
+
+        if (resolvedProfessionalId) {
+          createData.professionalId = resolvedProfessionalId;
+        }
 
         // Third-party: use attendee info from args or state
         const attendeeName = args.attendeeName || args.state?.attendeeName;
@@ -1330,18 +1343,12 @@ export class AiToolExecutorService {
               },
             });
             // Limpar Redis para que histórico antigo não polua conversas futuras
-            await this.redis.del(
-              this.aiRuntimeKeys.globalState(tenantId, clientPhone),
-            );
-            await this.redis.del(
-              this.aiRuntimeKeys.history(tenantId, clientPhone),
-            );
-            await this.redis.del(
-              this.aiRuntimeKeys.legacyGlobalState(tenantId, clientPhone),
-            );
-            await this.redis.del(
-              this.aiRuntimeKeys.legacyHistory(tenantId, clientPhone),
-            );
+            for (const key of this.aiRuntimeKeys.allSessionStateKeys(
+              tenantId,
+              clientPhone,
+            )) {
+              await this.redis.del(key);
+            }
           } catch (closeErr: any) {
             this.logger.warn(
               `[create_appointment] Failed to close conversation: ${closeErr.message}`,
@@ -1444,7 +1451,7 @@ export class AiToolExecutorService {
             message: `"${name}" é o próprio cliente desta conversa. set_third_party é SOMENTE para quando o agendamento é para OUTRA PESSOA. Prossiga normalmente sem marcar como terceiro.`,
           });
         }
-        // State will be updated by the sales machine after tool execution
+        // O estado conversacional será atualizado pelo orquestrador ativo.
         return JSON.stringify({
           success: true,
           isThirdParty: true,
@@ -2262,16 +2269,12 @@ export class AiToolExecutorService {
         }
 
         // Limpar estado no Redis para a próxima interação
-        await this.redis.del(
-          this.aiRuntimeKeys.globalState(tenantId, clientPhone),
-        );
-        await this.redis.del(this.aiRuntimeKeys.history(tenantId, clientPhone));
-        await this.redis.del(
-          this.aiRuntimeKeys.legacyGlobalState(tenantId, clientPhone),
-        );
-        await this.redis.del(
-          this.aiRuntimeKeys.legacyHistory(tenantId, clientPhone),
-        );
+        for (const key of this.aiRuntimeKeys.allSessionStateKeys(
+          tenantId,
+          clientPhone,
+        )) {
+          await this.redis.del(key);
+        }
 
         return JSON.stringify({
           success: true,
@@ -2563,19 +2566,11 @@ export class AiToolExecutorService {
             });
 
             // Pré-configurar Redis para guiar o reagendamento
-            const globalStateKey = this.aiRuntimeKeys.globalState(
+            const globalStateKeys = this.aiRuntimeKeys.globalStateKeys(
               tenantId,
               clientPhone,
             );
-            const historyKey = this.aiRuntimeKeys.history(
-              tenantId,
-              clientPhone,
-            );
-            const legacyGlobalStateKey = this.aiRuntimeKeys.legacyGlobalState(
-              tenantId,
-              clientPhone,
-            );
-            const legacyHistoryKey = this.aiRuntimeKeys.legacyHistory(
+            const historyKeys = this.aiRuntimeKeys.historyKeys(
               tenantId,
               clientPhone,
             );
@@ -2603,32 +2598,20 @@ export class AiToolExecutorService {
               },
               lastInteractionAt: new Date().toISOString(),
             };
-            await this.redis.set(
-              globalStateKey,
-              JSON.stringify(globalState),
-              86400,
-            );
-            await this.redis.set(
-              legacyGlobalStateKey,
-              JSON.stringify(globalState),
-              86400,
-            );
+            for (const key of globalStateKeys) {
+              await this.redis.set(key, JSON.stringify(globalState), 86400);
+            }
 
             // Limpar histórico antigo e criar fresh com apenas a notificação
-            await this.redis.del(historyKey);
+            for (const key of historyKeys) {
+              await this.redis.del(key);
+            }
             const freshHistory = [
               { role: 'assistant', content: clientMessage },
             ];
-            await this.redis.set(
-              historyKey,
-              JSON.stringify(freshHistory),
-              86400,
-            );
-            await this.redis.set(
-              legacyHistoryKey,
-              JSON.stringify(freshHistory),
-              86400,
-            );
+            for (const key of historyKeys) {
+              await this.redis.set(key, JSON.stringify(freshHistory), 86400);
+            }
           } catch (err: any) {
             this.logger.error(
               `[admin_cancel] Falha ao notificar cliente ${appt.client.phone}: ${err.message}`,

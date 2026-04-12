@@ -42,8 +42,7 @@ services:
       CLAUDE_API_KEY: ${CLAUDE_API_KEY}
       CLAUDE_MODEL: ${CLAUDE_MODEL}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
-      # WhatsApp Orchestrator
-      WHATSAPP_ORCHESTRATOR_MODE: ${WHATSAPP_ORCHESTRATOR_MODE:-legacy}
+      # Mastra Provider Runtime
       MASTRA_GATEWAY_URL: ${MASTRA_GATEWAY_URL:-https://gateway-api.mastra.ai/v1/chat/completions}
       MASTRA_API_KEY: ${MASTRA_API_KEY}
       MASTRA_MODEL: ${MASTRA_MODEL:-gpt-5-mini}

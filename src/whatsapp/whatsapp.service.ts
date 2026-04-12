@@ -16,6 +16,14 @@ type WhatsappConnectionStatusPayload = {
   reason?: string;
 };
 
+type EvolutionApiError = {
+  response?: {
+    status?: number;
+    data?: unknown;
+  };
+  message?: string;
+};
+
 @Injectable()
 export class WhatsappService {
   private readonly logger = new Logger(WhatsappService.name);
@@ -88,6 +96,53 @@ export class WhatsappService {
     // A Evolution pode retornar apenas o base64 puro; o frontend precisa de data URI.
     if (qrcode.startsWith('data:image')) return qrcode;
     return `data:image/png;base64,${qrcode}`;
+  }
+
+  private isInstanceMissingError(error: EvolutionApiError): boolean {
+    const statusCode = error?.response?.status;
+    const payload = JSON.stringify(error?.response?.data || '').toLowerCase();
+    const message = String(error?.message || '').toLowerCase();
+
+    return (
+      statusCode === 404 ||
+      payload.includes('not found') ||
+      payload.includes('instance_not_found') ||
+      payload.includes('does not exist') ||
+      payload.includes('deleted') ||
+      payload.includes('removed') ||
+      message.includes('not found')
+    );
+  }
+
+  private async syncInstanceAsRemoved(
+    tenantId: string,
+    instanceName: string,
+    reason = 'instance_not_found',
+  ): Promise<void> {
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        evolutionInstanceName: null,
+        evolutionInstanceStatus: 'disconnected',
+      },
+    });
+
+    await this.emitConnectionStatus(tenantId, {
+      instanceName,
+      status: 'disconnected',
+      reason,
+    });
+  }
+
+  private async requestQrCode(instanceName: string): Promise<string | null> {
+    const response = await this.client.get(`/instance/connect/${instanceName}`);
+
+    return this.normalizeQrCode(
+      response.data?.base64 ??
+        response.data?.qrcode?.base64 ??
+        response.data?.qrcode ??
+        null,
+    );
   }
 
   private async emitConnectionStatus(
@@ -397,18 +452,6 @@ export class WhatsappService {
           null,
       );
 
-      if (!qrcode) {
-        try {
-          qrcode = await this.getQrCode(tenantId);
-        } catch (qrError: any) {
-          this.logger.warn(
-            `⚠️ Instância ${instanceName} criada, mas QR Code ainda indisponível: ${JSON.stringify(
-              qrError?.response?.data ?? qrError?.message,
-            )}`,
-          );
-        }
-      }
-
       await this.prisma.tenant.update({
         where: { id: tenantId },
         data: {
@@ -424,6 +467,22 @@ export class WhatsappService {
 
       // Configurar webhook para esta instância receber mensagens
       await this.setInstanceWebhook(instanceName);
+
+      if (!qrcode) {
+        try {
+          qrcode = await this.requestQrCode(instanceName);
+
+          if (!qrcode) {
+            throw new BadRequestException('QR Code indisponível no momento.');
+          }
+        } catch (qrError: any) {
+          this.logger.warn(
+            `⚠️ Instância ${instanceName} criada, mas QR Code ainda indisponível: ${JSON.stringify(
+              qrError?.response?.data ?? qrError?.message,
+            )}`,
+          );
+        }
+      }
 
       return {
         qrcode,
@@ -465,7 +524,7 @@ export class WhatsappService {
 
         let qrcode: string | null = null;
         try {
-          qrcode = await this.getQrCode(tenantId);
+          qrcode = await this.requestQrCode(instanceName);
         } catch (qrError: any) {
           this.logger.warn(
             `⚠️ Não foi possível obter QR Code para ${instanceName}: ${JSON.stringify(
@@ -490,14 +549,30 @@ export class WhatsappService {
   // ── Buscar QR Code ───────────────────────────────────────────────
   async getQrCode(tenantId: string): Promise<string> {
     const instance = await this.resolveInstance(tenantId);
-    const response = await this.client.get(`/instance/connect/${instance}`);
+    let qrcode: string | null = null;
 
-    const qrcode = this.normalizeQrCode(
-      response.data?.base64 ??
-        response.data?.qrcode?.base64 ??
-        response.data?.qrcode ??
-        null,
-    );
+    try {
+      qrcode = await this.requestQrCode(instance);
+    } catch (error: any) {
+      if (this.isInstanceMissingError(error)) {
+        await this.syncInstanceAsRemoved(
+          tenantId,
+          instance,
+          'instance_not_found',
+        );
+
+        this.logger.warn(
+          `⚠️ Instância ${instance} não existe mais na Evolution. Tenant ${tenantId} atualizado para disconnected.`,
+        );
+
+        throw new BadRequestException(
+          'Instância do WhatsApp não encontrada. Gere uma nova conexão para este tenant.',
+        );
+      }
+
+      throw error;
+    }
+
     if (!qrcode) {
       throw new BadRequestException('QR Code indisponível no momento.');
     }
@@ -546,15 +621,7 @@ export class WhatsappService {
         isConnected: this.isConnectedState(state),
       };
     } catch (error: any) {
-      const statusCode = error?.response?.status;
-      const payload = JSON.stringify(error?.response?.data || '').toLowerCase();
-      const isRemoved =
-        statusCode === 404 ||
-        payload.includes('not found') ||
-        payload.includes('instance_not_found') ||
-        payload.includes('does not exist') ||
-        payload.includes('deleted') ||
-        payload.includes('removed');
+      const isRemoved = this.isInstanceMissingError(error);
 
       if (isRemoved) {
         const shouldSyncRemovedState =
@@ -562,19 +629,11 @@ export class WhatsappService {
           !['close', 'disconnected'].includes(currentStatus);
 
         if (shouldSyncRemovedState) {
-          await this.prisma.tenant.update({
-            where: { id: tenantId },
-            data: {
-              evolutionInstanceName: null,
-              evolutionInstanceStatus: 'disconnected',
-            },
-          });
-
-          await this.emitConnectionStatus(tenantId, {
-            instanceName: instance,
-            status: 'disconnected',
-            reason: 'instance_not_found',
-          });
+          await this.syncInstanceAsRemoved(
+            tenantId,
+            instance,
+            'instance_not_found',
+          );
         }
 
         this.logger.warn(

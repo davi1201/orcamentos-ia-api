@@ -53,6 +53,7 @@ model Tenant {
   serviceCategories     ServiceCategory[]
   servicePackages       ServicePackage[]
   services              Service[]
+  serviceVariants       ServiceVariant[]
   users                 TenantUser[]
   aiConfig              AiConfig?
   urgentQueues          UrgentQueue[]
@@ -84,6 +85,7 @@ model Tenant {
   quotePriceRules       QuotePriceRule[]
   quoteDrafts           QuoteDraft[]
   quoteConversationStates QuoteConversationState[]
+  quoteConversationFieldValues QuoteConversationFieldValue[]
   quoteApprovals        QuoteApproval[]
   quoteAttachments      QuoteAttachment[]
   quotePdfDocuments     QuotePdfDocument[]
@@ -250,8 +252,32 @@ model Service {
   commissionRecords     CommissionRecord[]
   quotePriceRules       QuotePriceRule[]
   quoteItems            QuoteItem[]
+  variants              ServiceVariant[]
 
   @@map("services")
+}
+
+model ServiceVariant {
+  id               String              @id @default(uuid())
+  tenantId         String
+  serviceId        String
+  name             String
+  code             String
+  description      String?
+  priceDelta       Decimal             @default(0) @db.Decimal(10, 2)
+  order            Int                 @default(0)
+  isActive         Boolean             @default(true)
+  metadata         Json?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  service          Service             @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  quoteFlowOptions QuoteFlowStepOption[]
+  quoteItemVariants QuoteItemVariant[]
+
+  @@unique([serviceId, code])
+  @@index([tenantId, serviceId, isActive])
+  @@map("service_variants")
 }
 
 model ServiceCategoryService {
@@ -369,7 +395,7 @@ model Appointment {
   code               String?              @unique
   tenantId           String
   clientId           String
-  professionalId     String
+  professionalId     String?
   startAt            DateTime
   endAt              DateTime
   status             AppointmentStatus    @default(SCHEDULED)
@@ -385,7 +411,7 @@ model Appointment {
   googleEventId      String?
   services           AppointmentService[]
   client             Client               @relation(fields: [clientId], references: [id])
-  professional       Professional         @relation(fields: [professionalId], references: [id])
+  professional       Professional?        @relation(fields: [professionalId], references: [id])
   tenant             Tenant               @relation(fields: [tenantId], references: [id])
   automationLogs     AutomationLog[]
   packageUsage       PackageUsage?
@@ -1067,10 +1093,13 @@ model QuoteFlowTemplate {
   name        String
   version     Int             @default(1)
   isActive    Boolean         @default(true)
+  entryStepKey String?
+  publishedAt DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   steps       QuoteFlowStep[]
+  fields      QuoteFlowField[]
   drafts      QuoteDraft[]
   conversationStates QuoteConversationState[]
 
@@ -1101,6 +1130,7 @@ model QuoteFlowStep {
 model QuoteFlowStepOption {
   id          String        @id @default(uuid())
   stepId      String
+  serviceVariantId String?
   label       String
   value       String
   order       Int           @default(0)
@@ -1109,10 +1139,49 @@ model QuoteFlowStepOption {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   step        QuoteFlowStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  serviceVariant ServiceVariant? @relation(fields: [serviceVariantId], references: [id], onDelete: SetNull)
 
   @@unique([stepId, value])
   @@index([stepId, order])
+  @@index([serviceVariantId])
   @@map("quote_flow_step_options")
+}
+
+model QuoteFlowField {
+  id             String         @id @default(uuid())
+  templateId     String
+  key            String
+  label          String
+  answerType     QuoteAnswerType @default(TEXT)
+  isRequired     Boolean        @default(true)
+  order          Int            @default(0)
+  sourceStepKey  String?
+  config         Json?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  template       QuoteFlowTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  dependencies   QuoteFlowFieldDependency[]
+  values         QuoteConversationFieldValue[]
+
+  @@unique([templateId, key])
+  @@index([templateId, order])
+  @@map("quote_flow_fields")
+}
+
+model QuoteFlowFieldDependency {
+  id               String                           @id @default(uuid())
+  fieldId          String
+  dependsOnFieldKey String
+  conditionType    QuoteFieldDependencyConditionType @default(FIELD_FILLED)
+  expectedValue    String?
+  isActive         Boolean                          @default(true)
+  createdAt        DateTime                         @default(now())
+  updatedAt        DateTime                         @updatedAt
+  field            QuoteFlowField                   @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@index([fieldId])
+  @@index([dependsOnFieldKey])
+  @@map("quote_flow_field_dependencies")
 }
 
 model QuotePriceRule {
@@ -1193,11 +1262,29 @@ model QuoteItem {
   quoteDraft  QuoteDraft      @relation(fields: [quoteDraftId], references: [id], onDelete: Cascade)
   service     Service?        @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   priceRule   QuotePriceRule? @relation(fields: [priceRuleId], references: [id], onDelete: SetNull)
+  selectedVariants QuoteItemVariant[]
 
   @@index([quoteDraftId])
   @@index([serviceId])
   @@index([priceRuleId])
   @@map("quote_items")
+}
+
+model QuoteItemVariant {
+  id               String         @id @default(uuid())
+  quoteItemId      String
+  serviceVariantId String?
+  name             String
+  code             String?
+  priceDelta       Decimal        @default(0) @db.Decimal(10, 2)
+  metadata         Json?
+  createdAt        DateTime       @default(now())
+  quoteItem        QuoteItem      @relation(fields: [quoteItemId], references: [id], onDelete: Cascade)
+  serviceVariant   ServiceVariant? @relation(fields: [serviceVariantId], references: [id], onDelete: SetNull)
+
+  @@index([quoteItemId])
+  @@index([serviceVariantId])
+  @@map("quote_item_variants")
 }
 
 model QuoteApproval {
@@ -1272,6 +1359,10 @@ model QuoteConversationState {
   quoteDraftId  String?
   currentStepKey String?
   currentStepOrder Int                 @default(0)
+  workflowVersion Int?
+  pendingFieldKeys Json                @default("[]")
+  lastAskedFieldKey String?
+  extractedContext Json                @default("{}")
   collectedAnswers Json                @default("{}")
   lastIntent    QuoteIntentType        @default(BUDGET)
   status        QuoteConversationStatus @default(IN_PROGRESS)
@@ -1282,10 +1373,35 @@ model QuoteConversationState {
   conversation  Conversation           @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   template      QuoteFlowTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
   quoteDraft    QuoteDraft?            @relation(fields: [quoteDraftId], references: [id], onDelete: SetNull)
+  fieldValues   QuoteConversationFieldValue[]
 
   @@index([tenantId, status])
   @@index([clientId, updatedAt])
   @@map("quote_conversation_states")
+}
+
+model QuoteConversationFieldValue {
+  id                  String                @id @default(uuid())
+  tenantId            String
+  conversationStateId String
+  fieldId             String?
+  fieldKey            String
+  rawValue            String?
+  normalizedValue     Json?
+  confidence          Decimal?              @db.Decimal(5, 4)
+  source              QuoteFieldValueSource @default(USER_MESSAGE)
+  isValid             Boolean               @default(true)
+  validationError     String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  tenant              Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversationState   QuoteConversationState @relation(fields: [conversationStateId], references: [id], onDelete: Cascade)
+  field               QuoteFlowField?       @relation(fields: [fieldId], references: [id], onDelete: SetNull)
+
+  @@unique([conversationStateId, fieldKey])
+  @@index([tenantId, conversationStateId])
+  @@index([fieldId])
+  @@map("quote_conversation_field_values")
 }
 
 enum QuoteAnswerType {
@@ -1310,6 +1426,13 @@ enum QuoteRuleType {
   MULTIPLIER
   PERCENT_SURCHARGE
   PERCENT_DISCOUNT
+}
+
+enum QuoteFieldDependencyConditionType {
+  FIELD_EQUALS
+  FIELD_NOT_EQUALS
+  FIELD_FILLED
+  FIELD_EMPTY
 }
 
 enum QuoteStatus {
@@ -1350,4 +1473,10 @@ enum QuoteConversationStatus {
   WAITING_HUMAN
   COMPLETED
   CANCELLED
+}
+
+enum QuoteFieldValueSource {
+  USER_MESSAGE
+  TOOL
+  SYSTEM
 }

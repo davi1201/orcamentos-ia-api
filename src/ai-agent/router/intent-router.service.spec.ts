@@ -1,4 +1,4 @@
-import { IntentType } from '../machines/machine.interface';
+import { IntentType } from '../types/orchestrator.types';
 import { IntentRouterService } from './intent-router.service';
 
 describe('IntentRouterService', () => {

@@ -77,7 +77,6 @@ export function getSalesStageToolNames(
   const bookingTools: string[] = [
     'list_services',
     'list_service_categories',
-    'list_professionals',
     'get_available_slots',
     'create_appointment',
     'select_services',

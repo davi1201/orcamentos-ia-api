@@ -86,6 +86,7 @@ export class GoogleCalendarService {
   private async buildEventBody(tenantId: string, appointment: any) {
     const serviceColor = appointment.services?.[0]?.service?.color;
     const colorId = this.mapHexToGoogleColor(serviceColor);
+    const professionalName = appointment.professional?.name || 'A definir';
 
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
@@ -100,7 +101,7 @@ export class GoogleCalendarService {
 
     return {
       summary: `${appointment.client.name}: ${appointment.services.map((s: any) => s.service.name).join(', ')}`,
-      description: `Cliente: ${appointment.client.name}\nTelefone: ${appointment.client.phone}\nProfissional: ${appointment.professional.name}\nNotas: ${appointment.notes || ''}${tenant?.googleMapsUrl ? `\n\nLocalização: ${tenant.googleMapsUrl}` : ''}`,
+      description: `Cliente: ${appointment.client.name}\nTelefone: ${appointment.client.phone}\nProfissional: ${professionalName}\nNotas: ${appointment.notes || ''}${tenant?.googleMapsUrl ? `\n\nLocalização: ${tenant.googleMapsUrl}` : ''}`,
       colorId,
       start: {
         dateTime: appointment.startAt.toISOString(),

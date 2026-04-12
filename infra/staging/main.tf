@@ -27,6 +27,22 @@ variable "domain" {
   default = "agendeme.app.br"
 }
 
+variable "postgres_user" {
+  type    = string
+  default = "agendaia"
+}
+
+variable "postgres_password" {
+  type      = string
+  sensitive = true
+  default   = "changeme"
+}
+
+variable "postgres_db" {
+  type    = string
+  default = "agendaia"
+}
+
 variable "clerk_secret_key" {
   type      = string
   sensitive = true
@@ -152,9 +168,9 @@ resource "railway_variable_collection" "postgres" {
   service_id     = railway_service.postgres.id
   environment_id = railway_project.staging.default_environment.id
   variables = [
-    { name = "POSTGRES_USER", value = "agendaia" },
-    { name = "POSTGRES_PASSWORD", value = "agendaia_stg_2026!" },
-    { name = "POSTGRES_DB", value = "agendaia" },
+    { name = "POSTGRES_USER", value = var.postgres_user },
+    { name = "POSTGRES_PASSWORD", value = var.postgres_password },
+    { name = "POSTGRES_DB", value = var.postgres_db },
     { name = "PGPORT", value = "5432" },
     { name = "PGDATA", value = "/var/lib/postgresql/data/pgdata" },
   ]
@@ -169,7 +185,7 @@ resource "railway_variable_collection" "evolution" {
     { name = "AUTHENTICATION_API_KEY", value = var.evolution_api_key },
     { name = "DATABASE_ENABLED", value = "true" },
     { name = "DATABASE_PROVIDER", value = "postgresql" },
-    { name = "DATABASE_CONNECTION_URI", value = "postgresql://agendaia:agendaia_stg_2026!@$${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/evolution" },
+    { name = "DATABASE_CONNECTION_URI", value = "postgresql://${var.postgres_user}:${var.postgres_password}@$${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/evolution" },
     { name = "DATABASE_CONNECTION_CLIENT_NAME", value = "evolution" },
     { name = "CACHE_REDIS_ENABLED", value = "true" },
     { name = "CACHE_REDIS_URI", value = "redis://$${{Redis-Evolution.RAILWAY_PRIVATE_DOMAIN}}:6379" },
@@ -191,7 +207,7 @@ resource "railway_variable_collection" "api" {
   variables = [
     { name = "PORT", value = "3333" },
     { name = "NODE_ENV", value = "production" },
-    { name = "DATABASE_URL", value = "postgresql://agendaia:agendaia_stg_2026!@$${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/agendaia" },
+    { name = "DATABASE_URL", value = "postgresql://${var.postgres_user}:${var.postgres_password}@$${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/${var.postgres_db}" },
     { name = "REDIS_URL", value = "redis://$${{Redis-App.RAILWAY_PRIVATE_DOMAIN}}:6379" },
     # Clerk
     { name = "CLERK_SECRET_KEY", value = var.clerk_secret_key },

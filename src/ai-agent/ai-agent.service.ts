@@ -1,23 +1,12 @@
 // src/ai-agent/ai-agent.service.ts
-import {
-  Injectable,
-  Inject,
-  Optional,
-  forwardRef,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, Inject, forwardRef, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { PusherService } from '../chat/pusher.service';
 import { IntentRouterService } from './router/intent-router.service';
-import {
-  IAgentMachine,
-  IntentType,
-  MachineContext,
-} from './machines/machine.interface';
-import { SalesMachineService } from './machines/sales.machine';
+import { IntentType, MachineContext } from './types/orchestrator.types';
 import {
   SimulateMessageDto,
   SimulationResponseDto,
@@ -26,25 +15,20 @@ import { brDayjs } from '../common/utils/date';
 import OpenAI, { toFile } from 'openai';
 import { randomUUID } from 'crypto';
 import axios from 'axios';
-import { ManagementMachineService } from './machines/management.machine';
-import { FaqMachineService } from './machines/faq.machine';
-import { AdminMachineService } from './machines/admin.machine';
 import { ContentGuardService } from './guards/content-guard.service';
 import { ResponseValidatorService } from './guards/response-validator.service';
 import { BusinessProfileResolver } from './profiles/business-profile.resolver';
 import { AiUsageService } from './ai-usage.service';
 import { AiToolExecutorService } from './ai-tool-executor.service';
-import { PipelineManagerService } from './pipeline-manager.service';
 import { AiRuntimeKeysService } from './ai-runtime-keys.service';
 import { AiTurnReducerService } from './ai-turn-reducer.service';
 import { AiObservabilityService } from './ai-observability.service';
 import { LlmGatewayService } from './llm';
-import { MastraOrchestratorService } from '../mastra/mastra-orchestrator.service';
+import type { MastraOrchestratorService } from '../mastra/mastra-orchestrator.service';
 
 @Injectable()
 export class AiAgentService {
   private readonly logger = new Logger(AiAgentService.name);
-  private machines: Map<IntentType, IAgentMachine> = new Map();
   private readonly debounceDelayMs: number;
 
   constructor(
@@ -54,29 +38,19 @@ export class AiAgentService {
     private whatsapp: WhatsappService,
     private pusherService: PusherService,
     private intentRouter: IntentRouterService,
-    private salesMachine: SalesMachineService,
-    private managementMachine: ManagementMachineService,
-    private faqMachine: FaqMachineService,
-    private adminMachine: AdminMachineService,
     private contentGuard: ContentGuardService,
     private responseValidator: ResponseValidatorService,
     private profileResolver: BusinessProfileResolver,
     private llmGateway: LlmGatewayService,
     private aiUsageService: AiUsageService,
     private toolExecutor: AiToolExecutorService,
-    private pipelineManager: PipelineManagerService,
     private aiRuntimeKeys: AiRuntimeKeysService,
     private aiTurnReducer: AiTurnReducerService,
     private aiObservability: AiObservabilityService,
     private configService: ConfigService,
-    @Optional()
     @Inject('MASTRA_ORCHESTRATOR')
-    private mastraOrchestrator: MastraOrchestratorService | null,
+    private mastraOrchestrator: MastraOrchestratorService,
   ) {
-    this.machines.set(IntentType.NEW_SALES, this.salesMachine);
-    this.machines.set(IntentType.MANAGE_APPOINTMENT, this.managementMachine);
-    this.machines.set(IntentType.FAQ_SUPPORT, this.faqMachine);
-    this.machines.set(IntentType.ADMIN_COMMAND, this.adminMachine);
     this.debounceDelayMs = parseInt(
       this.configService.get('DEBOUNCE_DELAY_MS') || '6500',
       10,
@@ -87,17 +61,14 @@ export class AiAgentService {
 
   // ── PRESENCE UPDATE: rastrear quando o cliente está digitando ──
   async handlePresenceUpdate(from: string, status: string): Promise<void> {
-    const key = this.aiRuntimeKeys.typing(from);
-    const legacyKey = this.aiRuntimeKeys.legacyTyping(from);
+    const typingKeys = this.aiRuntimeKeys.typingKeys(from);
     this.logger.debug(
       `[PresenceUpdate] from=${from} status=${status} → ${status === 'composing' || status === 'recording' ? 'SET typing' : 'DEL typing'}`,
     );
     if (status === 'composing' || status === 'recording') {
-      await this.redis.set(key, '1', 15);
-      await this.redis.set(legacyKey, '1', 15);
+      await this.redisSetKeys(typingKeys, '1', 15);
     } else {
-      await this.redis.del(key);
-      await this.redis.del(legacyKey);
+      await this.redisDeleteKeys(typingKeys);
     }
   }
 
@@ -115,10 +86,8 @@ export class AiAgentService {
     const { from, text, messageId, remoteJid, instanceName } = params;
     const pendingKey = this.aiRuntimeKeys.pendingMessages(from);
     const debounceKey = this.aiRuntimeKeys.debounceCount(from);
-    const lockKey = this.aiRuntimeKeys.lock(from);
-    const legacyLockKey = this.aiRuntimeKeys.legacyLock(from);
-    const lastMsgKey = this.aiRuntimeKeys.lastMessage(from);
-    const legacyLastMsgKey = this.aiRuntimeKeys.legacyLastMessage(from);
+    const lockKeys = this.aiRuntimeKeys.lockKeys(from);
+    const lastMessageKeys = this.aiRuntimeKeys.lastMessageKeys(from);
 
     // Dedupe por ID da mensagem recebida (webhook replay), sem bloquear
     // mensagens diferentes com mesmo texto em turnos distintos.
@@ -145,13 +114,8 @@ export class AiAgentService {
 
     // Armazenar dados da última mensagem para quoted reply
     if (messageId && remoteJid) {
-      await this.redis.set(
-        lastMsgKey,
-        JSON.stringify({ id: messageId, remoteJid, text }),
-        300,
-      );
-      await this.redis.set(
-        legacyLastMsgKey,
+      await this.redisSetKeys(
+        lastMessageKeys,
         JSON.stringify({ id: messageId, remoteJid, text }),
         300,
       );
@@ -159,10 +123,7 @@ export class AiAgentService {
 
     // Se a IA está processando uma resposta, a mensagem fica na fila
     // e será processada automaticamente ao final do ciclo atual
-    if (
-      (await this.redis.get(lockKey)) ||
-      (await this.redis.get(legacyLockKey))
-    ) {
+    if (await this.redisGetFirst(lockKeys)) {
       this.logger.debug(`🔒 [Debounce] ${from}: message queued (lock active)`);
       return;
     }
@@ -178,9 +139,9 @@ export class AiAgentService {
 
     // Esperar enquanto o cliente ainda estiver digitando (máx 30s)
     for (let i = 0; i < 15; i++) {
-      const isTyping =
-        (await this.redis.get(this.aiRuntimeKeys.typing(from))) ||
-        (await this.redis.get(this.aiRuntimeKeys.legacyTyping(from)));
+      const isTyping = await this.redisGetFirst(
+        this.aiRuntimeKeys.typingKeys(from),
+      );
       if (!isTyping) break;
       this.logger.debug(`⏳ [Debounce] ${from}: user still typing, waiting...`);
       await this.sleep(2000);
@@ -200,25 +161,18 @@ export class AiAgentService {
   }
 
   private async collectAndProcess(from: string, params: any): Promise<void> {
-    const pendingKey = this.aiRuntimeKeys.pendingMessages(from);
-    const legacyPendingKey = this.aiRuntimeKeys.legacyPendingMessages(from);
-    const debounceKey = this.aiRuntimeKeys.debounceCount(from);
-    const legacyDebounceKey = this.aiRuntimeKeys.legacyDebounceCount(from);
-    const typingKey = this.aiRuntimeKeys.typing(from);
-    const legacyTypingKey = this.aiRuntimeKeys.legacyTyping(from);
+    const pendingKeys = this.aiRuntimeKeys.pendingMessagesKeys(from);
+    const debounceKeys = this.aiRuntimeKeys.debounceCountKeys(from);
+    const typingKeys = this.aiRuntimeKeys.typingKeys(from);
 
-    let messages = await this.redis.lrange(pendingKey, 0, -1);
-    if (messages.length === 0) {
-      messages = await this.redis.lrange(legacyPendingKey, 0, -1);
-    }
+    const messages = await this.redisLrangeFirst(pendingKeys, 0, -1);
     if (messages.length === 0) return;
 
-    await this.redis.del(pendingKey);
-    await this.redis.del(legacyPendingKey);
-    await this.redis.del(debounceKey);
-    await this.redis.del(legacyDebounceKey);
-    await this.redis.del(typingKey);
-    await this.redis.del(legacyTypingKey);
+    await this.redisDeleteKeys([
+      ...pendingKeys,
+      ...debounceKeys,
+      ...typingKeys,
+    ]);
 
     return this.processConversation({ ...params, text: messages.join('\n') });
   }
@@ -394,13 +348,8 @@ export class AiAgentService {
       }
 
       const tenantCacheKey = this.aiRuntimeKeys.tenantCache(tenant.id);
-      const legacyTenantCacheKey = this.aiRuntimeKeys.legacyTenantCache(
-        tenant.id,
-      );
-      let cachedTenantJson = await this.redis.get(tenantCacheKey);
-      if (!cachedTenantJson) {
-        cachedTenantJson = await this.redis.get(legacyTenantCacheKey);
-      }
+      const tenantCacheKeys = this.aiRuntimeKeys.tenantCacheKeys(tenant.id);
+      let cachedTenantJson = await this.redisGetFirst(tenantCacheKeys);
       let tenantConfig: any;
 
       if (!cachedTenantJson) {
@@ -415,9 +364,8 @@ export class AiAgentService {
           },
         });
         tenantConfig = fullTenant;
-        await this.redis.set(tenantCacheKey, JSON.stringify(fullTenant), 300);
-        await this.redis.set(
-          legacyTenantCacheKey,
+        await this.redisSetKeys(
+          tenantCacheKeys,
           JSON.stringify(fullTenant),
           300,
         );
@@ -481,31 +429,21 @@ export class AiAgentService {
       });
       const hasUpcoming = upcomingCount > 0;
 
-      const globalStateKey = this.aiRuntimeKeys.globalState(tenant.id, from);
-      const legacyGlobalStateKey = this.aiRuntimeKeys.legacyGlobalState(
+      const globalStateKeys = this.aiRuntimeKeys.globalStateKeys(
         tenant.id,
         from,
       );
-      const historyKey = this.aiRuntimeKeys.history(tenant.id, from);
-      const legacyHistoryKey = this.aiRuntimeKeys.legacyHistory(
-        tenant.id,
-        from,
-      );
+      const historyKeys = this.aiRuntimeKeys.historyKeys(tenant.id, from);
 
-      const rawGlobalState = await this.redis.get(globalStateKey);
-      const rawLegacyGlobalState = rawGlobalState
-        ? null
-        : await this.redis.get(legacyGlobalStateKey);
+      const rawGlobalState = await this.redisGetFirst(globalStateKeys);
       let globalState = rawGlobalState
         ? JSON.parse(rawGlobalState)
-        : rawLegacyGlobalState
-          ? JSON.parse(rawLegacyGlobalState)
-          : {
-              activeIntent: hasUpcoming
-                ? IntentType.FAQ_SUPPORT
-                : IntentType.NEW_SALES,
-              machinesState: {},
-            };
+        : {
+            activeIntent: hasUpcoming
+              ? IntentType.FAQ_SUPPORT
+              : IntentType.NEW_SALES,
+            machinesState: {},
+          };
 
       // ── RESET DE SAUDAÇÃO POR INATIVIDADE ──
       // Se a última interação foi há mais de 30 min, o cliente provavelmente
@@ -529,30 +467,17 @@ export class AiAgentService {
       }
       globalState.lastInteractionAt = new Date().toISOString();
 
-      const rawHistory = await this.redis.get(historyKey);
-      const rawLegacyHistory = rawHistory
-        ? null
-        : await this.redis.get(legacyHistoryKey);
-      const history = rawHistory
-        ? JSON.parse(rawHistory)
-        : rawLegacyHistory
-          ? JSON.parse(rawLegacyHistory)
-          : [];
+      const rawHistory = await this.redisGetFirst(historyKeys);
+      const history = rawHistory ? JSON.parse(rawHistory) : [];
 
       // ── CONFIRMAÇÃO PENDENTE (24h) ──
       // Se a AutomationService enviou uma confirmação e o cliente está respondendo,
       // redirecionar para MANAGE_APPOINTMENT com contexto da mensagem original.
-      const pendingConfKey = this.aiRuntimeKeys.pendingConfirmation(
+      const pendingConfKeys = this.aiRuntimeKeys.pendingConfirmationKeys(
         tenant.id,
         from,
       );
-      const legacyPendingConfKey = this.aiRuntimeKeys.legacyPendingConfirmation(
-        tenant.id,
-        from,
-      );
-      const rawPendingConf =
-        (await this.redis.get(pendingConfKey)) ||
-        (await this.redis.get(legacyPendingConfKey));
+      const rawPendingConf = await this.redisGetFirst(pendingConfKeys);
       if (rawPendingConf) {
         const pendingConf = JSON.parse(rawPendingConf);
         globalState.activeIntent = IntentType.MANAGE_APPOINTMENT;
@@ -561,8 +486,7 @@ export class AiAgentService {
         if (history.length === 0) {
           history.push({ role: 'assistant', content: pendingConf.message });
         }
-        await this.redis.del(pendingConfKey);
-        await this.redis.del(legacyPendingConfKey);
+        await this.redisDeleteKeys(pendingConfKeys);
         this.logger.debug(
           `[Confirmation] Pending confirmation detected for appointment ${pendingConf.appointmentId}. Routing to MANAGE_APPOINTMENT.`,
         );
@@ -598,8 +522,6 @@ export class AiAgentService {
         });
         globalState.activeIntent = reduced.activeIntent;
 
-        const activeMachine =
-          this.machines.get(globalState.activeIntent) || this.salesMachine;
         let machineState =
           globalState.machinesState[globalState.activeIntent] || {};
 
@@ -651,16 +573,10 @@ export class AiAgentService {
           break;
         }
 
-        const useMastra =
-          this.mastraOrchestrator &&
-          this.configService.get('AI_AGENT_MODE') === 'mastra';
-
-        const result = useMastra
-          ? await this.mastraOrchestrator!.process(
-              context,
-              globalState.activeIntent,
-            )
-          : await activeMachine.process(context);
+        const result = await this.mastraOrchestrator.process(
+          context,
+          globalState.activeIntent,
+        );
 
         // ── TRACK USAGE: registrar consumo de tokens ──
         if (result.usage && result.usage.llmCalls > 0) {
@@ -769,9 +685,9 @@ export class AiAgentService {
 
         // Verificar se o cliente ainda está digitando (esperar até 6s adicionais)
         for (let i = 0; i < 3; i++) {
-          const isTyping =
-            (await this.redis.get(this.aiRuntimeKeys.typing(from))) ||
-            (await this.redis.get(this.aiRuntimeKeys.legacyTyping(from)));
+          const isTyping = await this.redisGetFirst(
+            this.aiRuntimeKeys.typingKeys(from),
+          );
           if (!isTyping) break;
           this.logger.debug(
             `⏳ [Batch] ${from}: user still typing, waiting...`,
@@ -779,18 +695,11 @@ export class AiAgentService {
           await this.sleep(2000);
         }
 
-        let pendingMessages = await this.redis.lrange(
-          this.aiRuntimeKeys.pendingMessages(from),
+        const pendingMessages = await this.redisLrangeFirst(
+          this.aiRuntimeKeys.pendingMessagesKeys(from),
           0,
           -1,
         );
-        if (pendingMessages.length === 0) {
-          pendingMessages = await this.redis.lrange(
-            this.aiRuntimeKeys.legacyPendingMessages(from),
-            0,
-            -1,
-          );
-        }
 
         if (pendingMessages.length === 0) {
           break; // Nenhuma mensagem pendente → enviar esta resposta
@@ -803,10 +712,10 @@ export class AiAgentService {
         await this.aiObservability.incrMetric(tenant.id, 'batch_suppressed');
 
         // Limpar fila
-        await this.redis.del(this.aiRuntimeKeys.pendingMessages(from));
-        await this.redis.del(this.aiRuntimeKeys.legacyPendingMessages(from));
-        await this.redis.del(this.aiRuntimeKeys.debounceCount(from));
-        await this.redis.del(this.aiRuntimeKeys.legacyDebounceCount(from));
+        await this.redisDeleteKeys([
+          ...this.aiRuntimeKeys.pendingMessagesKeys(from),
+          ...this.aiRuntimeKeys.debounceCountKeys(from),
+        ]);
 
         // Preparar próximo batch
         currentText = pendingMessages.join('\n');
@@ -844,19 +753,13 @@ export class AiAgentService {
         lastResult.updatedState.greeted = true;
       }
 
-      await this.redis.set(globalStateKey, JSON.stringify(globalState), 86400);
-      await this.redis.set(
-        legacyGlobalStateKey,
+      await this.redisSetKeys(
+        globalStateKeys,
         JSON.stringify(globalState),
         86400,
       );
-      await this.redis.set(
-        historyKey,
-        JSON.stringify(history.slice(-30)),
-        86400,
-      );
-      await this.redis.set(
-        legacyHistoryKey,
+      await this.redisSetKeys(
+        historyKeys,
         JSON.stringify(history.slice(-30)),
         86400,
       );
@@ -912,17 +815,16 @@ export class AiAgentService {
         remoteJid: string;
         text: string;
       } | null = null;
-      const lastMsgRaw =
-        (await this.redis.get(this.aiRuntimeKeys.lastMessage(from))) ||
-        (await this.redis.get(this.aiRuntimeKeys.legacyLastMessage(from)));
+      const lastMsgRaw = await this.redisGetFirst(
+        this.aiRuntimeKeys.lastMessageKeys(from),
+      );
       if (lastMsgRaw) {
         try {
           quotedInfo = JSON.parse(lastMsgRaw);
         } catch {
           // ignore parse errors
         }
-        await this.redis.del(this.aiRuntimeKeys.lastMessage(from));
-        await this.redis.del(this.aiRuntimeKeys.legacyLastMessage(from));
+        await this.redisDeleteKeys(this.aiRuntimeKeys.lastMessageKeys(from));
       }
 
       // ── MULTI-MESSAGE: dividir resposta pelo separador ──
@@ -990,22 +892,17 @@ export class AiAgentService {
       }
     } finally {
       await this.redis.delIfValue(lockKey, lockToken);
-      await this.redis.del(this.aiRuntimeKeys.legacyLock(from));
+      await this.redisDeleteKeys(
+        this.aiRuntimeKeys.lockKeys(from).filter((key) => key !== lockKey),
+      );
 
       // Safety net: mensagens que chegaram no instante final
       try {
-        let leftover = await this.redis.lrange(
-          this.aiRuntimeKeys.pendingMessages(from),
+        const leftover = await this.redisLrangeFirst(
+          this.aiRuntimeKeys.pendingMessagesKeys(from),
           0,
           -1,
         );
-        if (leftover.length === 0) {
-          leftover = await this.redis.lrange(
-            this.aiRuntimeKeys.legacyPendingMessages(from),
-            0,
-            -1,
-          );
-        }
         if (leftover.length > 0) {
           this.logger.debug(
             `📨 [SafetyDrain] ${leftover.length} messages found after lock release for ${from}`,
@@ -1067,12 +964,8 @@ export class AiAgentService {
     const history = rawHistory ? JSON.parse(rawHistory) : [];
     history.push({ role: 'user', content: message });
 
-    const tenantCacheKey = this.aiRuntimeKeys.tenantCache(tenantId);
-    const legacyTenantCacheKey = this.aiRuntimeKeys.legacyTenantCache(tenantId);
-    let cachedTenantJson = await this.redis.get(tenantCacheKey);
-    if (!cachedTenantJson) {
-      cachedTenantJson = await this.redis.get(legacyTenantCacheKey);
-    }
+    const tenantCacheKeys = this.aiRuntimeKeys.tenantCacheKeys(tenantId);
+    let cachedTenantJson = await this.redisGetFirst(tenantCacheKeys);
     let tenantConfig: any;
 
     if (!cachedTenantJson) {
@@ -1084,12 +977,7 @@ export class AiAgentService {
         },
       });
       tenantConfig = fullTenant;
-      await this.redis.set(tenantCacheKey, JSON.stringify(fullTenant), 300);
-      await this.redis.set(
-        legacyTenantCacheKey,
-        JSON.stringify(fullTenant),
-        300,
-      );
+      await this.redisSetKeys(tenantCacheKeys, JSON.stringify(fullTenant), 300);
     } else {
       tenantConfig = JSON.parse(cachedTenantJson);
     }
@@ -1109,20 +997,23 @@ export class AiAgentService {
       include: { answers: true },
     });
 
-    const newIntent = await this.intentRouter.determineIntent(
-      message,
-      history,
-      globalState.activeIntent,
-      globalState.machinesState[IntentType.NEW_SALES]?.pipelineState,
-      false,
-      simProfile,
-    );
+    const newIntent =
+      dto.intent ||
+      (await this.intentRouter.determineIntent(
+        message,
+        history,
+        globalState.activeIntent,
+        globalState.machinesState[IntentType.NEW_SALES]?.pipelineState,
+        false,
+        simProfile,
+      ));
     globalState.activeIntent = newIntent;
 
-    const activeMachine =
-      this.machines.get(globalState.activeIntent) || this.salesMachine;
     const machineState =
       globalState.machinesState[globalState.activeIntent] || {};
+    if (dto.quoteTemplateId) {
+      machineState.quoteTemplateId = dto.quoteTemplateId;
+    }
 
     const context: MachineContext = {
       tenantId,
@@ -1135,7 +1026,10 @@ export class AiAgentService {
       isSimulation: true,
     };
 
-    const result = await activeMachine.process(context);
+    const result = await this.mastraOrchestrator.process(
+      context,
+      globalState.activeIntent,
+    );
 
     globalState.machinesState[globalState.activeIntent] = result.updatedState;
     history.push({ role: 'assistant', content: result.finalResponse });
@@ -1165,6 +1059,11 @@ export class AiAgentService {
       },
       debug: {
         toolCalls: result.toolCallsMade,
+        intent: globalState.activeIntent,
+        workflow: {
+          quoteTemplateId: result.updatedState?.quoteTemplateId || null,
+          quoteStepKey: result.updatedState?.quoteStepKey || null,
+        },
       },
     };
   }
@@ -1417,6 +1316,11 @@ export class AiAgentService {
   }
 
   private resolveTrackedLlmModel(): string {
+    const mastraLocalModel =
+      this.configService.get<string>('MASTRA_LOCAL_MODEL');
+    if (mastraLocalModel) {
+      return mastraLocalModel;
+    }
     return this.llmGateway.getActiveModelName();
   }
 
@@ -1715,6 +1619,53 @@ export class AiAgentService {
       resolvedInstanceName,
       { skipPersistence: true },
     );
+  }
+
+  private uniqueRedisKeys(keys: string[]): string[] {
+    return Array.from(new Set(keys.filter(Boolean)));
+  }
+
+  private async redisGetFirst(keys: string[]): Promise<string | null> {
+    for (const key of this.uniqueRedisKeys(keys)) {
+      const value = await this.redis.get(key);
+      if (value !== null) {
+        return value;
+      }
+    }
+
+    return null;
+  }
+
+  private async redisLrangeFirst(
+    keys: string[],
+    start: number,
+    end: number,
+  ): Promise<string[]> {
+    for (const key of this.uniqueRedisKeys(keys)) {
+      const values = await this.redis.lrange(key, start, end);
+      if (values.length > 0) {
+        return values;
+      }
+    }
+
+    return [];
+  }
+
+  private async redisSetKeys(
+    keys: string[],
+    value: string,
+    ttlSeconds: number,
+  ): Promise<void> {
+    for (const key of this.uniqueRedisKeys(keys)) {
+      await this.redis.set(key, value, ttlSeconds);
+    }
+  }
+
+  private async redisDeleteKeys(keys: string[]): Promise<void> {
+    const uniqueKeys = this.uniqueRedisKeys(keys);
+    for (const key of uniqueKeys) {
+      await this.redis.del(key);
+    }
   }
 
   private async sleep(ms: number) {

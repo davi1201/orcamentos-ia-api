@@ -11,15 +11,17 @@ import {
 import { Type } from 'class-transformer';
 
 export class CalculateQuoteItemDto {
+  @IsOptional()
   @IsString()
-  description!: string;
+  description?: string;
 
   @IsInt()
   @Min(1)
   quantity!: number;
 
+  @IsOptional()
   @IsNumber()
-  unitPrice!: number;
+  unitPrice?: number;
 
   @IsOptional()
   @IsUUID()
@@ -28,6 +30,11 @@ export class CalculateQuoteItemDto {
   @IsOptional()
   @IsUUID()
   priceRuleId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  selectedVariantIds?: string[];
 }
 
 export class CalculateQuoteDto {

@@ -6,6 +6,14 @@ type InputItem = {
   unitPrice: number;
   serviceId?: string;
   priceRuleId?: string;
+  metadata?: Record<string, unknown>;
+  selectedVariants?: Array<{
+    serviceVariantId?: string;
+    name: string;
+    code?: string | null;
+    priceDelta: number;
+    metadata?: Record<string, unknown>;
+  }>;
 };
 
 type CalculatedItem = InputItem & {

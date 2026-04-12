@@ -14,10 +14,6 @@ import { ClaudePromptBuilderService } from './claude-prompt-builder.service';
 import { AiToolExecutorService } from './ai-tool-executor.service';
 import { PipelineManagerService } from './pipeline-manager.service';
 import { IntentRouterService } from './router/intent-router.service';
-import { SalesMachineService } from './machines/sales.machine';
-import { FaqMachineService } from './machines/faq.machine';
-import { ManagementMachineService } from './machines/management.machine';
-import { AdminMachineService } from './machines/admin.machine';
 import { RedisModule } from '../redis/redis.module';
 import { ContentGuardService } from './guards/content-guard.service';
 import { ResponseValidatorService } from './guards/response-validator.service';
@@ -33,6 +29,8 @@ import { AiRuntimeKeysService } from './ai-runtime-keys.service';
 import { AiTurnReducerService } from './ai-turn-reducer.service';
 import { AiObservabilityService } from './ai-observability.service';
 import { MastraOrchestratorService } from '../mastra/mastra-orchestrator.service';
+import { MastraWorkflowCompilerService } from '../mastra/mastra-workflow-compiler.service';
+import { MastraMemoryService } from '../mastra/mastra-memory.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Module({
@@ -59,10 +57,6 @@ import { PrismaService } from '../prisma/prisma.service';
     AiToolExecutorService,
     PipelineManagerService,
     IntentRouterService,
-    SalesMachineService,
-    FaqMachineService,
-    ManagementMachineService,
-    AdminMachineService,
     ContentGuardService,
     ResponseValidatorService,
     BusinessProfileResolver,
@@ -71,34 +65,42 @@ import { PrismaService } from '../prisma/prisma.service';
     AiRuntimeKeysService,
     AiTurnReducerService,
     AiObservabilityService,
+    MastraWorkflowCompilerService,
+    MastraMemoryService,
     FuzzyMatcherService,
     DateParserService,
     MessageIntentExtractorService,
     AiServiceClassifierService,
     {
       provide: 'MASTRA_ORCHESTRATOR',
-      useFactory: (config: ConfigService, ...deps: any[]) => {
-        if (config.get('AI_AGENT_MODE') !== 'mastra') return null;
-        return new MastraOrchestratorService(
+      useFactory: (...deps: any[]) =>
+        new MastraOrchestratorService(
           deps[0], // config
           deps[1], // toolExecutor
           deps[2], // promptBuilder
           deps[3], // pipelineManager
           deps[4], // profileResolver
           deps[5], // prisma
-        );
-      },
+          deps[6], // workflowCompiler
+          deps[7], // mastraMemory
+        ),
       inject: [
-        ConfigService,
         ConfigService,
         AiToolExecutorService,
         AiPromptBuilderService,
         PipelineManagerService,
         BusinessProfileResolver,
         PrismaService,
+        MastraWorkflowCompilerService,
+        MastraMemoryService,
       ],
     },
   ],
-  exports: [AiAgentService, AiPromptBuilderService, AiUsageService],
+  exports: [
+    AiAgentService,
+    AiPromptBuilderService,
+    AiUsageService,
+    'MASTRA_ORCHESTRATOR',
+  ],
 })
 export class AiAgentModule {}

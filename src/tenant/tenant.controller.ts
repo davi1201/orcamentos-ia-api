@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { TenantService } from './tenant.service';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { ResetTenantWorkspaceDto } from './dto/reset-tenant-workspace.dto';
 import { ClerkAuthGuard } from '../auth/clerk.guard';
 import { CurrentTenant } from '../auth/current-tenant.decorator';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
@@ -89,6 +90,26 @@ export class TenantController {
       ...updateTenantDto,
       onboardingCompleted: true,
     }) as any;
+  }
+
+  @Post('me/reset-workspace')
+  @ApiBearerAuth()
+  @UseGuards(ClerkAuthGuard)
+  @TenantDocs.resetWorkspace()
+  async resetWorkspace(
+    @CurrentTenant() tenantId: string,
+    @Body() dto: ResetTenantWorkspaceDto,
+  ): Promise<{
+    success: true;
+    tenantId: string;
+    keptTables: string[];
+    truncatedTablesCount: number;
+  }> {
+    if (dto.confirm !== 'RESET_WORKSPACE') {
+      throw new BadRequestException('Confirmacao invalida para reset.');
+    }
+
+    return this.tenantService.resetWorkspaceKeepingTenant(tenantId) as any;
   }
 
   @Patch(':id')

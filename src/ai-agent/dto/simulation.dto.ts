@@ -1,6 +1,13 @@
-import { IsString, IsOptional, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsBoolean,
+  IsEnum,
+  IsUUID,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PipelineState } from '@prisma/client';
+import { IntentType } from '../types/orchestrator.types';
 
 export class SimulateMessageDto {
   @IsString()
@@ -13,6 +20,14 @@ export class SimulateMessageDto {
   @IsOptional()
   @IsBoolean()
   reset?: boolean;
+
+  @IsOptional()
+  @IsUUID()
+  quoteTemplateId?: string;
+
+  @IsOptional()
+  @IsEnum(IntentType)
+  intent?: IntentType;
 }
 
 export class SimulationCollectedDataDto {
@@ -32,6 +47,18 @@ export class SimulationCollectedDataDto {
 export class SimulationDebugDto {
   @ApiPropertyOptional({ type: [String] })
   toolCalls?: string[];
+
+  @ApiPropertyOptional({ type: String })
+  intent?: string;
+
+  @ApiPropertyOptional({
+    type: Object,
+    example: {
+      quoteTemplateId: 'uuid',
+      quoteStepKey: 'step_key',
+    },
+  })
+  workflow?: Record<string, unknown>;
 }
 
 export class SimulationResponseDto {

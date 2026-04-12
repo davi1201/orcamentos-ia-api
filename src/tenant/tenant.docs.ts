@@ -69,6 +69,18 @@ export const TenantDocs = {
       ApiBadRequestResponse({ description: 'Dados de endereço incompletos' }),
     ),
 
+  resetWorkspace: () =>
+    applyDecorators(
+      ApiOperation({
+        summary:
+          'Resetar workspace do tenant em ambiente de desenvolvimento (mantem apenas tenant e tenant_users)',
+      }),
+      ApiOkResponse({
+        description: 'Workspace resetado com sucesso.',
+      }),
+      ApiBadRequestResponse({ description: 'Confirmacao invalida.' }),
+    ),
+
   update: () =>
     applyDecorators(
       ApiOperation({ summary: 'Atualizar dados de um tenant' }),

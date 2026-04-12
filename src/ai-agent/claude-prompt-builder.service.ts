@@ -536,11 +536,12 @@ export class ClaudePromptBuilderService extends AiPromptBuilderService {
             orderBy: { startAt: 'desc' },
           });
           if (lastAppt?.professional) {
+            const lastProfessional = lastAppt.professional;
             const isStillAvailable = availableProfessionals.some(
-              (p) => p.id === lastAppt.professional.id,
+              (p) => p.id === lastProfessional.id,
             );
             if (isStillAvailable) {
-              ctx.lastProfessionalForService = lastAppt.professional;
+              ctx.lastProfessionalForService = lastProfessional;
             }
           }
         }

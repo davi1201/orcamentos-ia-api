@@ -1,5 +1,4 @@
-// src/ai-agent/machines/machine.interface.ts
-import { LlmMessage } from '../llm/index';
+import type { LlmMessage } from '../llm';
 
 export enum IntentType {
   NEW_SALES = 'NEW_SALES',
@@ -15,9 +14,9 @@ export interface MachineContext {
   tenantConfig: any;
   hasUpcoming: boolean;
   history: LlmMessage[];
-  state: any; // Estado congelado específico desta Machine
+  state: any;
   isSimulation?: boolean;
-  professionalId?: string; // ID do profissional (quando AdminMachine)
+  professionalId?: string;
 }
 
 export interface LlmUsageAccumulator {
@@ -34,9 +33,4 @@ export interface MachineResponse {
   updatedState: any;
   toolCallsMade: string[];
   usage?: LlmUsageAccumulator;
-}
-
-export interface IAgentMachine {
-  readonly intent: IntentType;
-  process(context: MachineContext): Promise<MachineResponse>;
 }

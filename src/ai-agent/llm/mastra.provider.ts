@@ -9,6 +9,11 @@ import {
   LlmTool,
   LlmToolCall,
 } from './llm-provider.interface';
+import {
+  buildMastraResourceId,
+  buildMastraThreadId,
+  normalizeMastraPhone,
+} from '../../mastra/mastra-memory-scope.util';
 
 @Injectable()
 export class MastraProvider implements LlmProvider {
@@ -133,34 +138,31 @@ export class MastraProvider implements LlmProvider {
       return undefined;
     }
 
-    const clientPhone = (options.metadata?.clientPhone || '').replace(
-      /\D/g,
-      '',
+    const clientPhone = normalizeMastraPhone(
+      options.metadata?.clientPhone || '',
     );
     if (clientPhone) {
-      return `tenant-${tenantId}-client-${clientPhone}`;
+      return buildMastraResourceId(tenantId, clientPhone);
     }
 
     return `tenant-${tenantId}`;
   }
 
   private buildDefaultThreadId(options: LlmCallOptions): string | undefined {
-    if (options.metadata?.conversationId) {
-      return `conversation-${options.metadata.conversationId}`;
-    }
-
     const tenantId = options.metadata?.tenantId;
-    const clientPhone = (options.metadata?.clientPhone || '').replace(
-      /\D/g,
-      '',
+    const clientPhone = normalizeMastraPhone(
+      options.metadata?.clientPhone || '',
     );
-    const intent = (options.metadata?.intent || 'default').toLowerCase();
 
-    if (!tenantId || !clientPhone) {
-      return undefined;
+    if (tenantId && clientPhone) {
+      return buildMastraThreadId(tenantId, clientPhone);
     }
 
-    return `${intent}-${tenantId}-${clientPhone}`;
+    if (options.metadata?.conversationId) {
+      return `conversation:${options.metadata.conversationId}`;
+    }
+
+    return undefined;
   }
 
   private normalizeResponse(payload: any): LlmResponse {

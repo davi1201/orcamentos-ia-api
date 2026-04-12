@@ -13,8 +13,9 @@ export class CreateAppointmentDto {
   @IsString()
   clientId: string;
 
+  @IsOptional()
   @IsString()
-  professionalId: string;
+  professionalId?: string;
 
   @IsArray()
   @IsString({ each: true })

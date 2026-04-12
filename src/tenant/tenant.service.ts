@@ -127,4 +127,76 @@ export class TenantService {
       where: { id },
     });
   }
+
+  async resetWorkspaceKeepingTenant(tenantId: string) {
+    await this.findOne(tenantId);
+
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        businessTypeId: null,
+      },
+    });
+
+    const tableRows = await this.prisma.$queryRawUnsafe<
+      Array<{ table_name: string }>
+    >(
+      `
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_type = 'BASE TABLE'
+      ORDER BY table_name ASC
+      `,
+    );
+
+    const protectedTables = new Set([
+      '_prisma_migrations',
+      'tenants',
+      'tenant_users',
+      'business_types',
+    ]);
+
+    const truncatableTables = tableRows
+      .map((row) => row.table_name)
+      .filter((tableName) => !protectedTables.has(tableName));
+
+    if (truncatableTables.length > 0) {
+      const truncateSql = `TRUNCATE TABLE ${truncatableTables
+        .map((tableName) => `"${tableName.replace(/"/g, '""')}"`)
+        .join(', ')} RESTART IDENTITY CASCADE`;
+
+      await this.prisma.$executeRawUnsafe(truncateSql);
+    }
+
+    await this.prisma.tenantUser.deleteMany({
+      where: {
+        tenantId: {
+          not: tenantId,
+        },
+      },
+    });
+
+    await this.prisma.tenant.deleteMany({
+      where: {
+        id: {
+          not: tenantId,
+        },
+      },
+    });
+
+    const cacheKey = `cache:tenant_full_config:${tenantId}`;
+    await this.redis.del(cacheKey);
+
+    this.logger.warn(
+      `Workspace reset executado em modo desenvolvimento. Tenant preservado: ${tenantId}.`,
+    );
+
+    return {
+      success: true,
+      tenantId,
+      keptTables: ['tenants', 'tenant_users'],
+      truncatedTablesCount: truncatableTables.length,
+    };
+  }
 }

@@ -106,7 +106,12 @@ export function createSalesTools(bridge: BridgeFn) {
         serviceIds: z
           .array(z.string())
           .describe('Array de UUIDs dos serviços.'),
-        professionalId: z.string().describe('UUID do profissional.'),
+        professionalId: z
+          .string()
+          .optional()
+          .describe(
+            'UUID do profissional (opcional; se omitido, o agendamento pode ficar pendente de atribuicao).',
+          ),
         datetime: z
           .string()
           .describe('Data/hora ISO 8601 (ex: 2026-03-25T10:00:00-03:00).'),
@@ -512,27 +517,53 @@ export function createSharedTools(bridge: BridgeFn) {
 
 // ─── Tool Sets per Intent ───────────────────────────────────────────────────
 
-export function getToolsForIntent(intent: string, bridge: BridgeFn) {
+export function getToolsForIntent(
+  intent: string,
+  bridge: BridgeFn,
+  options: {
+    extraTools?: Record<string, any>;
+    allowedToolNames?: string[];
+  } = {},
+) {
+  const { extraTools = {}, allowedToolNames = [] } = options;
   const shared = createSharedTools(bridge);
+
+  let tools: Record<string, any>;
 
   switch (intent) {
     case 'NEW_SALES':
-      return {
+      tools = {
         ...createSalesTools(bridge),
         ...createFaqTools(bridge),
         ...shared,
+        ...extraTools,
       };
+      break;
     case 'MANAGE_APPOINTMENT':
-      return {
+      tools = {
         ...createManagementTools(bridge),
         ...createFaqTools(bridge),
         ...shared,
+        ...extraTools,
       };
+      break;
     case 'FAQ_SUPPORT':
-      return { ...createFaqTools(bridge), ...shared };
+      tools = { ...createFaqTools(bridge), ...shared, ...extraTools };
+      break;
     case 'ADMIN_COMMAND':
-      return { ...createAdminTools(bridge), ...shared };
+      tools = { ...createAdminTools(bridge), ...shared, ...extraTools };
+      break;
     default:
-      return shared;
+      tools = { ...shared, ...extraTools };
+      break;
   }
+
+  if (!allowedToolNames.length) {
+    return tools;
+  }
+
+  const whitelist = new Set(allowedToolNames);
+  return Object.fromEntries(
+    Object.entries(tools).filter(([toolName]) => whitelist.has(toolName)),
+  );
 }

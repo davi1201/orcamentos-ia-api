@@ -25,6 +25,10 @@ import {
   LinkServicesCategoriesDto,
   LinkServicesCategoriesResponseDto,
 } from './dto/link-services-categories.dto';
+import { CreateServiceVariantDto } from './dto/create-service-variant.dto';
+import { UpdateServiceVariantDto } from './dto/update-service-variant.dto';
+import { ReorderServiceVariantsDto } from './dto/reorder-service-variants.dto';
+import { ServiceVariantResponseDto } from './dto/service-variant-response.dto';
 
 @ApiTags('Serviços')
 @ApiBearerAuth()
@@ -86,5 +90,60 @@ export class ServiceController {
     @Body() dto: LinkServicesCategoriesDto,
   ): Promise<LinkServicesCategoriesResponseDto> {
     return this.serviceService.linkServicesToCategories(tenantId, dto);
+  }
+
+  @Get(':serviceId/variants')
+  @ServiceDocs.listVariants()
+  async listVariants(
+    @CurrentTenant() tenantId: string,
+    @Param('serviceId') serviceId: string,
+  ): Promise<ServiceVariantResponseDto[]> {
+    return this.serviceService.listVariants(tenantId, serviceId);
+  }
+
+  @Post(':serviceId/variants')
+  @ServiceDocs.createVariant()
+  async createVariant(
+    @CurrentTenant() tenantId: string,
+    @Param('serviceId') serviceId: string,
+    @Body() dto: CreateServiceVariantDto,
+  ): Promise<ServiceVariantResponseDto> {
+    return this.serviceService.createVariant(tenantId, serviceId, dto);
+  }
+
+  @Patch(':serviceId/variants/reorder')
+  @ServiceDocs.reorderVariants()
+  async reorderVariants(
+    @CurrentTenant() tenantId: string,
+    @Param('serviceId') serviceId: string,
+    @Body() dto: ReorderServiceVariantsDto,
+  ): Promise<ServiceVariantResponseDto[]> {
+    return this.serviceService.reorderVariants(tenantId, serviceId, dto);
+  }
+
+  @Patch(':serviceId/variants/:variantId')
+  @ServiceDocs.updateVariant()
+  async updateVariant(
+    @CurrentTenant() tenantId: string,
+    @Param('serviceId') serviceId: string,
+    @Param('variantId') variantId: string,
+    @Body() dto: UpdateServiceVariantDto,
+  ): Promise<ServiceVariantResponseDto> {
+    return this.serviceService.updateVariant(
+      tenantId,
+      serviceId,
+      variantId,
+      dto,
+    );
+  }
+
+  @Delete(':serviceId/variants/:variantId')
+  @ServiceDocs.removeVariant()
+  async removeVariant(
+    @CurrentTenant() tenantId: string,
+    @Param('serviceId') serviceId: string,
+    @Param('variantId') variantId: string,
+  ): Promise<{ success: true }> {
+    return this.serviceService.removeVariant(tenantId, serviceId, variantId);
   }
 }

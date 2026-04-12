@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaginationMetaDto } from '../../common/dto/pagination.dto';
+import { ServiceVariantResponseDto } from './service-variant-response.dto';
 
 export class ServiceResponseDto {
   @ApiProperty()
@@ -34,6 +35,12 @@ export class ServiceResponseDto {
 
   @ApiPropertyOptional({ type: Number, nullable: true })
   depositAmount: any | null;
+
+  @ApiPropertyOptional({
+    type: () => [ServiceVariantResponseDto],
+    description: 'Variantes vinculadas ao serviço',
+  })
+  variants?: ServiceVariantResponseDto[];
 
   @ApiPropertyOptional({
     type: [Object],

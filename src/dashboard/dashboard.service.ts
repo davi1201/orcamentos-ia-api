@@ -115,11 +115,18 @@ export class DashboardService {
     // Buscar nomes dos profissionais para o gráfico
     const professionalsDetails = await Promise.all(
       professionalsStats.map(async (item) => {
+        if (!item.professionalId) {
+          return {
+            name: 'Sem profissional',
+            count: item._count.id,
+          };
+        }
+
         const prof = await this.prisma.professional.findUnique({
           where: { id: item.professionalId },
         });
         return {
-          name: prof?.name,
+          name: prof?.name ?? 'Sem profissional',
           count: item._count.id,
         };
       }),
@@ -134,7 +141,7 @@ export class DashboardService {
         id: a.id,
         time: brDayjs(a.startAt).format('HH:mm'),
         client: a.client.name,
-        professional: a.professional.name,
+        professional: a.professional?.name ?? 'Sem profissional',
         services: a.services.map((s) => s.service.name).join(', '),
         status: a.status,
       })),

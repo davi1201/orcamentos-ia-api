@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 
@@ -6,11 +7,17 @@ import { RedisService } from '../redis/redis.service';
 export class AiObservabilityService {
   private readonly logger = new Logger(AiObservabilityService.name);
   private readonly metricsPrefix = 'ai:v2:metrics';
+  private readonly snapshotEnabled: boolean;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
-  ) {}
+    private readonly configService: ConfigService,
+  ) {
+    this.snapshotEnabled = this.parseBooleanEnv(
+      this.configService.get<string>('AI_STATE_SNAPSHOT_ENABLED') || 'false',
+    );
+  }
 
   async incrMetric(
     tenantId: string,
@@ -92,6 +99,10 @@ export class AiObservabilityService {
     globalState: any;
     history?: any[];
   }): Promise<void> {
+    if (!this.snapshotEnabled) {
+      return;
+    }
+
     try {
       await this.prisma.aiStateSnapshot.create({
         data: {
@@ -108,5 +119,18 @@ export class AiObservabilityService {
     } catch (error: any) {
       this.logger.warn(`Failed to snapshot state: ${error.message}`);
     }
+  }
+
+  private parseBooleanEnv(value: unknown): boolean {
+    const normalized = String(value || '')
+      .trim()
+      .toLowerCase();
+
+    return (
+      normalized === 'true' ||
+      normalized === '1' ||
+      normalized === 'yes' ||
+      normalized === 'on'
+    );
   }
 }

@@ -10,6 +10,7 @@ import {
   PaginatedServiceResponseDto,
 } from './dto/service-response.dto';
 import { LinkServicesCategoriesResponseDto } from './dto/link-services-categories.dto';
+import { ServiceVariantResponseDto } from './dto/service-variant-response.dto';
 
 export const ServiceDocs = {
   create: () =>
@@ -66,5 +67,56 @@ export const ServiceDocs = {
         description: 'Vínculos processados com sucesso',
         type: LinkServicesCategoriesResponseDto,
       }),
+    ),
+
+  listVariants: () =>
+    applyDecorators(
+      ApiOperation({ summary: 'Listar variantes de um serviço' }),
+      ApiOkResponse({
+        description: 'Variantes retornadas com sucesso',
+        type: ServiceVariantResponseDto,
+        isArray: true,
+      }),
+      ApiParam({ name: 'serviceId', description: 'ID do serviço' }),
+    ),
+
+  createVariant: () =>
+    applyDecorators(
+      ApiOperation({ summary: 'Criar variante de um serviço' }),
+      ApiCreatedResponse({
+        description: 'Variante criada com sucesso',
+        type: ServiceVariantResponseDto,
+      }),
+      ApiParam({ name: 'serviceId', description: 'ID do serviço' }),
+    ),
+
+  updateVariant: () =>
+    applyDecorators(
+      ApiOperation({ summary: 'Atualizar variante de um serviço' }),
+      ApiOkResponse({
+        description: 'Variante atualizada com sucesso',
+        type: ServiceVariantResponseDto,
+      }),
+      ApiParam({ name: 'serviceId', description: 'ID do serviço' }),
+      ApiParam({ name: 'variantId', description: 'ID da variante' }),
+    ),
+
+  removeVariant: () =>
+    applyDecorators(
+      ApiOperation({ summary: 'Excluir variante de um serviço' }),
+      ApiOkResponse({ description: 'Variante removida com sucesso' }),
+      ApiParam({ name: 'serviceId', description: 'ID do serviço' }),
+      ApiParam({ name: 'variantId', description: 'ID da variante' }),
+    ),
+
+  reorderVariants: () =>
+    applyDecorators(
+      ApiOperation({ summary: 'Reordenar variantes de um serviço' }),
+      ApiOkResponse({
+        description: 'Variante reordenadas com sucesso',
+        type: ServiceVariantResponseDto,
+        isArray: true,
+      }),
+      ApiParam({ name: 'serviceId', description: 'ID do serviço' }),
     ),
 };

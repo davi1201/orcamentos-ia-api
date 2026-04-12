@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { BusinessProfile } from './types/agent.types';
-import { IntentType } from './machines/machine.interface';
+import { IntentType } from './types/orchestrator.types';
 import { IntentRouterService } from './router/intent-router.service';
 import { PipelineManagerService } from './pipeline-manager.service';
 

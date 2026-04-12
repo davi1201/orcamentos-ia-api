@@ -26,6 +26,9 @@ export interface PromptBuildContext {
   clientPhone: string;
   client?: any;
   nameKnown: boolean;
+  quoteCollectedAnswers?: Record<string, unknown>;
+  workflowContactName?: string | null;
+  workflowCpfCnpj?: string | null;
   isGreeting: boolean;
   profCount?: number;
   evaluationService?: {
@@ -124,6 +127,18 @@ export class AiPromptBuilderService {
       client = await this.resolveClient(clientPhone, tenantId);
     }
 
+    const quoteCollectedAnswers = this.toPromptObject(
+      state?.quoteCollectedAnswers,
+    );
+    const workflowContactName = this.extractContactNameFromWorkflowAnswers(
+      quoteCollectedAnswers,
+    );
+    const workflowCpfCnpj = this.extractCpfFromWorkflowAnswers(
+      quoteCollectedAnswers,
+    );
+    const hasKnownContactName =
+      this.pipelineManager.hasValidName(client) || !!workflowContactName;
+
     const ctx: PromptBuildContext = {
       tenant,
       aiConfig,
@@ -131,7 +146,10 @@ export class AiPromptBuilderService {
       stage: pipelineState,
       clientPhone,
       client,
-      nameKnown: this.pipelineManager.hasValidName(client),
+      nameKnown: hasKnownContactName,
+      quoteCollectedAnswers,
+      workflowContactName,
+      workflowCpfCnpj,
       isGreeting: !state?.greeted,
       profCount,
       evaluationService: await this.resolveEvaluationService(
@@ -229,12 +247,13 @@ export class AiPromptBuilderService {
             orderBy: { startAt: 'desc' },
           });
           if (lastAppt?.professional) {
+            const lastProfessional = lastAppt.professional;
             // Only suggest if the professional is still active and available for the service
             const isStillAvailable = availableProfessionals.some(
-              (p) => p.id === lastAppt.professional.id,
+              (p) => p.id === lastProfessional.id,
             );
             if (isStillAvailable) {
-              ctx.lastProfessionalForService = lastAppt.professional;
+              ctx.lastProfessionalForService = lastProfessional;
             }
           }
         }
@@ -772,9 +791,12 @@ export class AiPromptBuilderService {
 
   private buildClientInfo(ctx: PromptBuildContext): string {
     const { client, nameKnown, isGreeting } = ctx;
+    const contactName = String(
+      client?.name || ctx.workflowContactName || '',
+    ).trim();
     const visits = client?.totalVisits ?? 0;
     const lines = [
-      `- Nome do CONTATO (quem envia mensagens): ${nameKnown ? client.name : '⏳ Não coletado ainda'}`,
+      `- Nome do CONTATO (quem envia mensagens): ${nameKnown && contactName ? contactName : '⏳ Não coletado ainda'}`,
       `- Telefone do contato: ${ctx.clientPhone}`,
       `- Primeira vez: ${visits === 0 ? 'Sim' : 'Não'} (${visits} visitas anteriores)`,
       `- Já foi saudado nesta sessão: ${isGreeting ? 'NÃO' : 'SIM'}`,
@@ -804,17 +826,25 @@ export class AiPromptBuilderService {
 
   private buildGatheringState(ctx: PromptBuildContext): string {
     const { aiConfig, client } = ctx;
+    const resolvedClientName = String(
+      client?.name || ctx.workflowContactName || '',
+    ).trim();
+    const resolvedCpfCnpj = String(
+      client?.cpfCnpj || ctx.workflowCpfCnpj || '',
+    ).trim();
     const lines = ['Use este estado como fonte de verdade.', ''];
 
     if (aiConfig.collectName) {
-      const isValid = this.pipelineManager.hasValidName(client);
+      const isValid =
+        this.pipelineManager.hasValidName(client) ||
+        resolvedClientName.length > 1;
       lines.push(
-        `  Nome completo  : ${isValid ? `✅ Coletado (${client.name})` : '⏳ PENDENTE'}`,
+        `  Nome completo  : ${isValid ? `✅ Coletado (${resolvedClientName})` : '⏳ PENDENTE'}`,
       );
     }
     if (aiConfig.collectCpf) {
       lines.push(
-        `  CPF/CNPJ       : ${client?.cpfCnpj ? `✅ Coletado (${client.cpfCnpj})` : '⏳ PENDENTE (coletado após o nome)'}`,
+        `  CPF/CNPJ       : ${resolvedCpfCnpj ? `✅ Coletado (${resolvedCpfCnpj})` : '⏳ PENDENTE (coletado após o nome)'}`,
       );
     }
     if (aiConfig.collectEmail) {
@@ -828,9 +858,14 @@ export class AiPromptBuilderService {
 
   private buildGatheringFlow(ctx: PromptBuildContext): string {
     const { aiConfig, client } = ctx;
-    const namePending =
-      aiConfig.collectName && !this.pipelineManager.hasValidName(client);
-    const cpfPending = aiConfig.collectCpf && !client?.cpfCnpj;
+    const hasKnownName =
+      this.pipelineManager.hasValidName(client) ||
+      !!String(ctx.workflowContactName || '').trim();
+    const hasKnownCpf = !!String(
+      client?.cpfCnpj || ctx.workflowCpfCnpj || '',
+    ).trim();
+    const namePending = aiConfig.collectName && !hasKnownName;
+    const cpfPending = aiConfig.collectCpf && !hasKnownCpf;
 
     let step = 1;
     const content = [];
@@ -884,6 +919,118 @@ export class AiPromptBuilderService {
       'FLUXO DE COLETA — SIGA ESTA ORDEM, UM DADO POR VEZ',
       content.join('\n'),
     );
+  }
+
+  private toPromptObject(value: unknown): Record<string, unknown> {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return {};
+    }
+
+    return value as Record<string, unknown>;
+  }
+
+  private extractContactNameFromWorkflowAnswers(
+    answers: Record<string, unknown>,
+  ): string | null {
+    const explicitKeys = [
+      'dados_nome_completo',
+      'nome_completo',
+      'nome_cliente',
+      'dados_nome',
+      'nome',
+    ];
+
+    for (const key of explicitKeys) {
+      const candidate = this.readWorkflowAnswerAsText(answers[key]);
+      if (candidate) {
+        return candidate;
+      }
+    }
+
+    for (const [key, value] of Object.entries(answers)) {
+      const normalizedKey = this.normalizeForPromptComparison(key);
+      if (!normalizedKey) {
+        continue;
+      }
+
+      if (!/(nome|contato|cliente)/.test(normalizedKey)) {
+        continue;
+      }
+
+      if (/(terceiro|atendido|dependente)/.test(normalizedKey)) {
+        continue;
+      }
+
+      const candidate = this.readWorkflowAnswerAsText(value);
+      if (candidate) {
+        return candidate;
+      }
+    }
+
+    return null;
+  }
+
+  private extractCpfFromWorkflowAnswers(
+    answers: Record<string, unknown>,
+  ): string | null {
+    const explicitKeys = ['dados_cpf_cnpj', 'cpf', 'cnpj', 'cpf_cnpj'];
+
+    for (const key of explicitKeys) {
+      const candidate = this.normalizeCpfCnpj(
+        this.readWorkflowAnswerAsText(answers[key]),
+      );
+      if (candidate) {
+        return candidate;
+      }
+    }
+
+    for (const [key, value] of Object.entries(answers)) {
+      const normalizedKey = this.normalizeForPromptComparison(key);
+      if (!/(cpf|cnpj)/.test(normalizedKey)) {
+        continue;
+      }
+
+      const candidate = this.normalizeCpfCnpj(
+        this.readWorkflowAnswerAsText(value),
+      );
+      if (candidate) {
+        return candidate;
+      }
+    }
+
+    return null;
+  }
+
+  private readWorkflowAnswerAsText(value: unknown): string | null {
+    if (value === null || value === undefined) {
+      return null;
+    }
+
+    const text = String(value).trim();
+    return text.length > 0 ? text : null;
+  }
+
+  private normalizeCpfCnpj(value: string | null): string | null {
+    if (!value) {
+      return null;
+    }
+
+    const digits = value.replace(/\D/g, '');
+    if (digits.length !== 11 && digits.length !== 14) {
+      return null;
+    }
+
+    return digits;
+  }
+
+  private normalizeForPromptComparison(value: string): string {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   // --- QUALIFYING ---
@@ -1387,7 +1534,6 @@ export class AiPromptBuilderService {
       selectedDate,
       selectedTime,
       selectedProfessionalId,
-      availableProfessionals,
       hasConfirmedSummary,
       isThirdParty,
       attendeeName,
@@ -1414,7 +1560,7 @@ export class AiPromptBuilderService {
       'Use este estado como fonte de verdade.',
       '',
       `  Serviço selecionado : ${selectedServiceIds?.length ? `✅ ${serviceInfo}` : '⏳ PENDENTE'}`,
-      `  Profissional        : ${selectedProfessionalId ? `✅ ${availableProfessionals?.find((p) => p.id === selectedProfessionalId)?.name || 'Selecionado'} (ID: ${selectedProfessionalId})` : '⏳ PENDENTE'}`,
+      `  Profissional        : ${selectedProfessionalId ? `✅ Atribuído internamente (ID: ${selectedProfessionalId})` : '🗂️ Será atribuído internamente após confirmação do agendamento'}`,
       `  Data escolhida      : ${formattedDate ? `✅ ${formattedDate}` : '⏳ PENDENTE'}`,
       `  Horário escolhido   : ${selectedTime ? `✅ ${selectedTime}` : '⏳ PENDENTE'}`,
       `  Forma de pagamento  : ${ctx.hasActivePackageForService ? '📦 Incluso no pacote' : ctx.selectedPaymentMethodName ? `✅ ${ctx.selectedPaymentMethodName}` : '💵 Pagamento no local'}`,
@@ -1429,25 +1575,6 @@ export class AiPromptBuilderService {
       lines.push(
         `  Telefone atendido   : ${attendeePhone || '⏳ Perguntar antes de confirmar'}`,
       );
-    }
-
-    // Always include professionals for reference
-    if (availableProfessionals?.length) {
-      lines.push('');
-      lines.push('  Profissionais disponíveis:');
-      availableProfessionals.forEach((p) => {
-        const icon = this.professionalIcon(p.sex);
-        const desc = p.description ? ` — ${p.description}` : '';
-        lines.push(`    → ID: ${p.id} | ${icon} ${p.name}${desc}`);
-      });
-
-      // Indicate last professional if returning client
-      if (ctx.lastProfessionalForService) {
-        lines.push('');
-        lines.push(
-          `  ⭐ Último profissional deste serviço: ${ctx.lastProfessionalForService.name} (ID: ${ctx.lastProfessionalForService.id})`,
-        );
-      }
     }
 
     // Include service IDs for reference
@@ -1468,13 +1595,7 @@ export class AiPromptBuilderService {
   }
 
   private buildBookingFlow(ctx: PromptBuildContext): string {
-    const {
-      selectedDate,
-      selectedServiceDetails,
-      availableProfessionals,
-      hasConfirmedSummary,
-      selectedProfessionalId,
-    } = ctx;
+    const { selectedDate, selectedServiceDetails, hasConfirmedSummary } = ctx;
 
     const content: string[] = [];
 
@@ -1497,58 +1618,7 @@ export class AiPromptBuilderService {
       content.push('');
     }
 
-    // Caso especial: nenhum profissional disponível para os serviços selecionados
-    if (!availableProfessionals?.length && !selectedProfessionalId) {
-      content.push(
-        '⚠️ ATENÇÃO: Nenhum profissional disponível para os serviços selecionados.',
-      );
-      content.push(
-        '  Informe o cliente educadamente que no momento não há profissionais disponíveis para este serviço.',
-      );
-      content.push(
-        '  Pergunte se gostaria de escolher outro serviço ou se prefere entrar em contato mais tarde.',
-      );
-      content.push(
-        '  Chame list_professionals para confirmar e, se realmente vazio, informe o cliente.',
-      );
-      return this.wrapSection('FLUXO DE AGENDAMENTO', content.join('\n'));
-    }
-
-    const multiProf =
-      (availableProfessionals?.length ?? 0) > 1 && !selectedProfessionalId;
-
-    // Determinar passo atual
-    if (multiProf) {
-      content.push('PASSO ATUAL: ESCOLHA DO PROFISSIONAL');
-      if (ctx.lastProfessionalForService) {
-        const lp = ctx.lastProfessionalForService;
-        const pronoun =
-          lp.sex === 'F'
-            ? 'ela'
-            : lp.sex === 'M'
-              ? 'ele'
-              : 'o(a) mesmo(a) profissional';
-        content.push(
-          `  O cliente já foi atendido anteriormente por *${lp.name}*.`,
-        );
-        content.push(
-          `  Pergunte se gostaria de agendar com ${pronoun} novamente ou se prefere outro profissional.`,
-        );
-      } else {
-        content.push(
-          '  Apresente os profissionais disponíveis para o serviço escolhido e pergunte com qual o cliente gostaria de agendar.',
-        );
-      }
-      content.push('  Liste os profissionais neste formato:');
-      availableProfessionals!.forEach((p) => {
-        const icon = this.professionalIcon(p.sex);
-        const desc = p.description ? ` — ${p.description}` : '';
-        content.push(`    ${icon} *${p.name}*${desc}`);
-      });
-      content.push(
-        '  Quando o cliente escolher, prossiga para a escolha de data e horário.',
-      );
-    } else if (!selectedDate) {
+    if (!selectedDate) {
       content.push('PASSO ATUAL: ESCOLHA DE DATA E HORÁRIO');
       content.push('');
       content.push(
@@ -1613,13 +1683,6 @@ export class AiPromptBuilderService {
       content.push(
         '  ✅ *Serviço:* Nome do(s) serviço(s) — liste TODOS os serviços selecionados',
       );
-
-      // Dynamic professional icon based on selected professional's sex
-      const selectedProf = availableProfessionals?.find(
-        (p) => p.id === selectedProfessionalId,
-      );
-      const profIcon = this.professionalIcon(selectedProf?.sex);
-      content.push(`  ${profIcon} *Profissional:* Nome`);
       content.push('  📅 *Data:* DD/MM/AAAA');
       content.push('  🕒 *Horário:* XXh');
       content.push('  👤 *Cliente:* Nome');
@@ -1657,13 +1720,6 @@ export class AiPromptBuilderService {
     content.push('FLUXO COMPLETO:');
 
     let step = 1;
-    if ((availableProfessionals?.length ?? 0) > 1) {
-      content.push(
-        `${step}. Se há mais de um profissional disponível, apresente as opções e pergunte com qual o cliente deseja agendar.`,
-      );
-      step++;
-    }
-
     content.push(
       `${step}. Pergunte data/período → get_available_slots → apresente opções`,
     );
@@ -1672,11 +1728,6 @@ export class AiPromptBuilderService {
       const ids = selectedServiceDetails.map((s) => `"${s.id}"`).join(', ');
       content.push(
         `   serviceIds para usar: [${ids}] — passe TODOS no create_appointment`,
-      );
-    }
-    if (availableProfessionals?.length === 1) {
-      content.push(
-        `   professionalId para usar: ${availableProfessionals[0].id} (${availableProfessionals[0].name})`,
       );
     }
     step++;
@@ -1688,7 +1739,7 @@ export class AiPromptBuilderService {
     );
     step++;
     content.push(
-      `${step}. Cliente confirmou → chame create_appointment com TODOS os serviceIds da seção ESTADO ATUAL, o professionalId e o datetime EXATO do slot escolhido`,
+      `${step}. Cliente confirmou → chame create_appointment com TODOS os serviceIds da seção ESTADO ATUAL e o datetime EXATO do slot escolhido (professionalId é opcional).`,
     );
 
     content.push('');
@@ -2144,22 +2195,7 @@ export class AiPromptBuilderService {
       lines.push('');
     }
 
-    const multiProf =
-      (ctx.availableProfessionals?.length ?? 0) > 1 &&
-      !ctx.selectedProfessionalId;
-
-    if (multiProf) {
-      // PASSO: escolher profissional
-      lines.push(
-        'EXECUTE AGORA: Apresente os profissionais disponíveis e pergunte COM QUAL o cliente deseja agendar.',
-      );
-      lines.push(
-        '- Liste os nomes dos profissionais. Aguarde a escolha ANTES de perguntar data/horário.',
-      );
-      lines.push(
-        '- ⛔ NÃO pergunte sobre data ou horário até o profissional ser escolhido.',
-      );
-    } else if (!ctx.selectedDate) {
+    if (!ctx.selectedDate) {
       // PASSO: escolher data + período
       lines.push(
         `EXECUTE AGORA: Pergunte ao cliente qual data e período (${(ctx.availablePeriods ?? ['manhã', 'tarde']).join(', ')}) prefere.`,
@@ -2188,7 +2224,7 @@ export class AiPromptBuilderService {
 
     lines.push('');
     lines.push(
-      '- Use os dados do ESTADO ATUAL (IDs de serviço, profissional). Não peça informações que já tem.',
+      '- Use os dados do ESTADO ATUAL (IDs de serviço). Não peça informações que já tem.',
     );
     lines.push(
       '- Se o cliente pedir um serviço DIFERENTE do já selecionado, chame list_services para ver os serviços disponíveis e ofereça as opções. NUNCA diga que "só temos" um serviço sem verificar via list_services.',

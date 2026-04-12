@@ -48,9 +48,16 @@ export class AppointmentService {
       this.prisma.client.findFirst({
         where: { id: clientId, tenantId, deletedAt: null },
       }),
-      this.prisma.professional.findFirst({
-        where: { id: professionalId, tenantId, deletedAt: null },
-      }),
+      professionalId
+        ? this.prisma.professional.findFirst({
+            where: {
+              id: professionalId,
+              tenantId,
+              isActive: true,
+              deletedAt: null,
+            },
+          })
+        : Promise.resolve(null),
       this.prisma.service.findMany({
         where: { id: { in: serviceIds }, tenantId, deletedAt: null },
       }),
@@ -60,7 +67,7 @@ export class AppointmentService {
       throw new NotFoundException('Cliente não encontrado ou excluído');
     }
 
-    if (!professional) {
+    if (professionalId && !professional) {
       throw new NotFoundException('Profissional não encontrado ou excluído');
     }
 
@@ -83,22 +90,24 @@ export class AppointmentService {
     try {
       appointment = await this.prisma.$transaction(
         async (tx) => {
-          const conflict = await tx.appointment.findFirst({
-            where: {
-              tenantId,
-              professionalId,
-              status: { in: ['SCHEDULED', 'CONFIRMED'] },
-              startAt: { lt: endDate },
-              endAt: { gt: startDate },
-            },
-            select: {
-              id: true,
-              startAt: true,
-              endAt: true,
-            },
-          });
+          const conflict = professionalId
+            ? await tx.appointment.findFirst({
+                where: {
+                  tenantId,
+                  professionalId,
+                  status: { in: ['SCHEDULED', 'CONFIRMED'] },
+                  startAt: { lt: endDate },
+                  endAt: { gt: startDate },
+                },
+                select: {
+                  id: true,
+                  startAt: true,
+                  endAt: true,
+                },
+              })
+            : null;
 
-          if (conflict) {
+          if (professionalId && conflict) {
             this.logger.warn(
               `[Create] Conflito detectado: Novo [${startDate.toISOString()} - ${endDate.toISOString()}] vs Existente ID ${conflict.id} [${conflict.startAt.toISOString()} - ${conflict.endAt.toISOString()}]`,
             );
@@ -110,7 +119,6 @@ export class AppointmentService {
             code: await this.generateUniqueCode(5, tx as any),
             tenantId,
             clientId,
-            professionalId,
             startAt: startDate,
             endAt: endDate,
             confirmationSentAt: isLastMinute || isPast ? new Date() : null,
@@ -126,6 +134,10 @@ export class AppointmentService {
             appointmentData.status = 'COMPLETED';
           } else if (rest.status) {
             appointmentData.status = rest.status;
+          }
+
+          if (professionalId) {
+            appointmentData.professionalId = professionalId;
           }
 
           return tx.appointment.create({
@@ -156,12 +168,14 @@ export class AppointmentService {
     }
 
     // Arquivar agendamentos CANCELADOS que ocupavam este espaço
-    await this.archiveOverlappingCancelledAppointments(
-      tenantId,
-      professionalId,
-      startDate,
-      endDate,
-    );
+    if (professionalId) {
+      await this.archiveOverlappingCancelledAppointments(
+        tenantId,
+        professionalId,
+        startDate,
+        endDate,
+      );
+    }
 
     this.pusherService.emitToTenant(
       tenantId,
@@ -346,7 +360,13 @@ export class AppointmentService {
       },
     });
 
-    if (data.startAt || data.endAt || updateDto.serviceIds) {
+    if (
+      (data.startAt ||
+        data.endAt ||
+        updateDto.serviceIds ||
+        updateDto.professionalId) &&
+      updated.professionalId
+    ) {
       const finalStart = data.startAt || updated.startAt;
       const finalEnd = data.endAt || updated.endAt;
       await this.archiveOverlappingCancelledAppointments(
@@ -621,22 +641,28 @@ export class AppointmentService {
     this.pusherService.emitToTenant(tenantId, 'appointment_updated', updated);
 
     // Calcular comissões do profissional
-    this.commissionService
-      .calculateAndCreateRecords(
-        tenantId,
-        id,
-        appointment.professionalId,
-        appointment.services.map((s) => ({
-          serviceId: s.serviceId,
-          price: Number(s.service.price),
-        })),
-        'APPOINTMENT',
-      )
-      .catch((err: any) => {
-        this.logger.error(
-          `Falha ao calcular comissão para ${id}: ${err.message}`,
-        );
-      });
+    if (appointment.professionalId) {
+      this.commissionService
+        .calculateAndCreateRecords(
+          tenantId,
+          id,
+          appointment.professionalId,
+          appointment.services.map((s) => ({
+            serviceId: s.serviceId,
+            price: Number(s.service.price),
+          })),
+          'APPOINTMENT',
+        )
+        .catch((err: any) => {
+          this.logger.error(
+            `Falha ao calcular comissão para ${id}: ${err.message}`,
+          );
+        });
+    } else {
+      this.logger.warn(
+        `[Commission] Agendamento ${id} finalizado sem profissional atribuído. Comissão não calculada.`,
+      );
+    }
 
     // Agendar envio de solicitação de avaliação após conclusão
     this.automationService.scheduleRatingRequest(id).catch((err: any) => {

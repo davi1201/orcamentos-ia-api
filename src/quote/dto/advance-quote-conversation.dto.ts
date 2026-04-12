@@ -27,6 +27,10 @@ export class AdvanceQuoteConversationDto {
   answerValue?: string;
 
   @IsOptional()
+  @IsObject()
+  fieldValues?: Record<string, unknown>;
+
+  @IsOptional()
   @IsEnum(QuoteIntentType)
   intent?: QuoteIntentType;
 

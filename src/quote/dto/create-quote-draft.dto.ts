@@ -15,9 +15,10 @@ import {
 import { Type } from 'class-transformer';
 
 export class CreateQuoteDraftItemDto {
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  description!: string;
+  description?: string;
 
   @IsOptional()
   @IsUUID()
@@ -31,8 +32,14 @@ export class CreateQuoteDraftItemDto {
   @Min(1)
   quantity!: number;
 
+  @IsOptional()
   @IsNumber()
-  unitPrice!: number;
+  unitPrice?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  selectedVariantIds?: string[];
 
   @IsOptional()
   @IsObject()

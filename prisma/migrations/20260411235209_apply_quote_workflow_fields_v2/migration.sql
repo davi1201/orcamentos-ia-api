@@ -1,0 +1,5 @@
+-- RenameIndex
+ALTER INDEX "quote_conversation_field_values_conversationStateId_fieldKey_ke" RENAME TO "quote_conversation_field_values_conversationStateId_fieldKe_key";
+
+-- RenameIndex
+ALTER INDEX "quote_conversation_field_values_tenantId_conversationStateId_id" RENAME TO "quote_conversation_field_values_tenantId_conversationStateI_idx";

@@ -6,7 +6,6 @@ import { AiAgentModule } from '../ai-agent/ai-agent.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { ChatModule } from '../chat/chat.module';
 import { WhatsappMessageOrchestratorService } from './whatsapp-message-orchestrator.service';
-import { MastraGatewayClientService } from './mastra-gateway-client.service';
 
 @Module({
   imports: [PrismaModule, ChatModule, forwardRef(() => AiAgentModule)],
@@ -14,8 +13,7 @@ import { MastraGatewayClientService } from './mastra-gateway-client.service';
   providers: [
     WhatsappService,
     WhatsappMessageOrchestratorService,
-    MastraGatewayClientService,
   ],
-  exports: [WhatsappService, MastraGatewayClientService],
+  exports: [WhatsappService],
 })
 export class WhatsappModule {}

@@ -23,8 +23,8 @@ export class AppointmentResponseDto {
   @ApiProperty()
   clientId: string;
 
-  @ApiProperty()
-  professionalId: string;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  professionalId: string | null;
 
   @ApiProperty()
   tenantId: string;
@@ -60,8 +60,8 @@ export class AppointmentResponseDto {
   @ApiPropertyOptional({ type: () => ClientResponseDto })
   client?: ClientResponseDto;
 
-  @ApiPropertyOptional({ type: () => ProfessionalResponseDto })
-  professional?: ProfessionalResponseDto;
+  @ApiPropertyOptional({ type: () => ProfessionalResponseDto, nullable: true })
+  professional?: ProfessionalResponseDto | null;
 
   @ApiPropertyOptional({ type: () => [AppointmentServicePivotDto] })
   services?: AppointmentServicePivotDto[];

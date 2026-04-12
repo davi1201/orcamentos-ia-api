@@ -1,14 +1,34 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class AiRuntimeKeysService {
   private readonly ns = 'ai:v2';
+  private readonly legacyKeysEnabled: boolean;
+
+  constructor(private readonly configService: ConfigService) {
+    const rawValue = (
+      this.configService.get<string>('AI_LEGACY_REDIS_KEYS_ENABLED') || ''
+    )
+      .trim()
+      .toLowerCase();
+
+    // Corte direto: por padrão, namespace legado fica desativado.
+    this.legacyKeysEnabled = ['1', 'true', 'yes', 'on'].includes(rawValue);
+  }
 
   lock(phone: string): string {
     return `${this.ns}:lock:${phone}`;
   }
 
+  lockKeys(phone: string): string[] {
+    return this.uniqueKeys(this.lock(phone), this.legacyLock(phone));
+  }
+
   legacyLock(phone: string): string {
+    if (!this.legacyKeysEnabled) {
+      return this.lock(phone);
+    }
     return `lock:${phone}`;
   }
 
@@ -16,7 +36,14 @@ export class AiRuntimeKeysService {
     return `${this.ns}:typing:${phone}`;
   }
 
+  typingKeys(phone: string): string[] {
+    return this.uniqueKeys(this.typing(phone), this.legacyTyping(phone));
+  }
+
   legacyTyping(phone: string): string {
+    if (!this.legacyKeysEnabled) {
+      return this.typing(phone);
+    }
     return `typing:${phone}`;
   }
 
@@ -24,7 +51,17 @@ export class AiRuntimeKeysService {
     return `${this.ns}:pending_msgs:${phone}`;
   }
 
+  pendingMessagesKeys(phone: string): string[] {
+    return this.uniqueKeys(
+      this.pendingMessages(phone),
+      this.legacyPendingMessages(phone),
+    );
+  }
+
   legacyPendingMessages(phone: string): string {
+    if (!this.legacyKeysEnabled) {
+      return this.pendingMessages(phone);
+    }
     return `pending_msgs:${phone}`;
   }
 
@@ -32,7 +69,17 @@ export class AiRuntimeKeysService {
     return `${this.ns}:debounce_count:${phone}`;
   }
 
+  debounceCountKeys(phone: string): string[] {
+    return this.uniqueKeys(
+      this.debounceCount(phone),
+      this.legacyDebounceCount(phone),
+    );
+  }
+
   legacyDebounceCount(phone: string): string {
+    if (!this.legacyKeysEnabled) {
+      return this.debounceCount(phone);
+    }
     return `debounce_count:${phone}`;
   }
 
@@ -40,7 +87,17 @@ export class AiRuntimeKeysService {
     return `${this.ns}:last_msg:${phone}`;
   }
 
+  lastMessageKeys(phone: string): string[] {
+    return this.uniqueKeys(
+      this.lastMessage(phone),
+      this.legacyLastMessage(phone),
+    );
+  }
+
   legacyLastMessage(phone: string): string {
+    if (!this.legacyKeysEnabled) {
+      return this.lastMessage(phone);
+    }
     return `last_msg:${phone}`;
   }
 
@@ -48,7 +105,17 @@ export class AiRuntimeKeysService {
     return `${this.ns}:globalState:${tenantId}:${phone}`;
   }
 
+  globalStateKeys(tenantId: string, phone: string): string[] {
+    return this.uniqueKeys(
+      this.globalState(tenantId, phone),
+      this.legacyGlobalState(tenantId, phone),
+    );
+  }
+
   legacyGlobalState(tenantId: string, phone: string): string {
+    if (!this.legacyKeysEnabled) {
+      return this.globalState(tenantId, phone);
+    }
     return `globalState:${tenantId}:${phone}`;
   }
 
@@ -56,7 +123,17 @@ export class AiRuntimeKeysService {
     return `${this.ns}:history:${tenantId}:${phone}`;
   }
 
+  historyKeys(tenantId: string, phone: string): string[] {
+    return this.uniqueKeys(
+      this.history(tenantId, phone),
+      this.legacyHistory(tenantId, phone),
+    );
+  }
+
   legacyHistory(tenantId: string, phone: string): string {
+    if (!this.legacyKeysEnabled) {
+      return this.history(tenantId, phone);
+    }
     return `history:${tenantId}:${phone}`;
   }
 
@@ -64,7 +141,17 @@ export class AiRuntimeKeysService {
     return `${this.ns}:pendingConfirmation:${tenantId}:${phone}`;
   }
 
+  pendingConfirmationKeys(tenantId: string, phone: string): string[] {
+    return this.uniqueKeys(
+      this.pendingConfirmation(tenantId, phone),
+      this.legacyPendingConfirmation(tenantId, phone),
+    );
+  }
+
   legacyPendingConfirmation(tenantId: string, phone: string): string {
+    if (!this.legacyKeysEnabled) {
+      return this.pendingConfirmation(tenantId, phone);
+    }
     return `pendingConfirmation:${tenantId}:${phone}`;
   }
 
@@ -72,7 +159,17 @@ export class AiRuntimeKeysService {
     return `${this.ns}:cache:tenant_full_config:${tenantId}`;
   }
 
+  tenantCacheKeys(tenantId: string): string[] {
+    return this.uniqueKeys(
+      this.tenantCache(tenantId),
+      this.legacyTenantCache(tenantId),
+    );
+  }
+
   legacyTenantCache(tenantId: string): string {
+    if (!this.legacyKeysEnabled) {
+      return this.tenantCache(tenantId);
+    }
     return `cache:tenant_full_config:${tenantId}`;
   }
 
@@ -85,11 +182,13 @@ export class AiRuntimeKeysService {
   }
 
   allSessionStateKeys(tenantId: string, phone: string): string[] {
-    return [
-      this.globalState(tenantId, phone),
-      this.history(tenantId, phone),
-      this.legacyGlobalState(tenantId, phone),
-      this.legacyHistory(tenantId, phone),
-    ];
+    return this.uniqueKeys(
+      ...this.globalStateKeys(tenantId, phone),
+      ...this.historyKeys(tenantId, phone),
+    );
+  }
+
+  private uniqueKeys(...keys: string[]): string[] {
+    return Array.from(new Set(keys));
   }
 }

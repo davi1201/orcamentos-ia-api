@@ -2,7 +2,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { LlmProvider } from '../llm/index';
 import { LlmGatewayService } from '../llm/llm-gateway.service';
-import { IntentType } from '../machines/machine.interface';
+import { IntentType } from '../types/orchestrator.types';
 import { BOT_DICTIONARY } from '../constants/bot-dictionary';
 import { BusinessProfile } from '../types/agent.types';
 
